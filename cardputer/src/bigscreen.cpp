@@ -117,7 +117,7 @@ void widen(const uint32_t* from, uint16_t* to) {
 
 void begin() {
   screen.init();
-  screen.setRotation(1);  // landscape
+  screen.setRotation(3);  // landscape; 1 turns the picture the other way up
   screen.fillScreen(0);
   screen.setBrightness(100);
 }
