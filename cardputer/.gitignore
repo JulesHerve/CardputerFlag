@@ -1,0 +1,7 @@
+# Built by tools/export.py from flaggapp/
+/sd/
+# The device's original firmware (may hold Wi-Fi details), never commit
+/backup/
+.pio/
+__pycache__/
+.build/
