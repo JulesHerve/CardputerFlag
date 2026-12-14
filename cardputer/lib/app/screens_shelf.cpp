@@ -62,34 +62,31 @@ class FlagsScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawTitle(app, title_, 150);
-    if (favourites_) {
-      std::string note = level_ ? std::string(levelTitle(level_)) + " · " + std::to_string(flags_.size()) : flagCount(flags_.size());
-      c.text(F7, note, 233, 13, app.colors.text2, Align::Right);
-    }
-    const int columns = 5, rows = 3, count = int(flags_.size());
-    int row = count ? selected_ / columns : 0;
+    std::string note;
+    if (favourites_) note = level_ ? std::string(levelTitle(level_)) + " · " + std::to_string(flags_.size()) : flagCount(flags_.size());
+    drawTitle(app, title_, note);
+    const int columns = 5, rows = 2, count = int(flags_.size());
+    const int row = count ? selected_ / columns : 0;
     first_ = scrollFor(row, first_, rows, (count + columns - 1) / columns);
     for (int i = first_ * columns; i < count && i < (first_ + rows) * columns; i++) {
-      int x = 6 + (i % columns) * 46, y = 19 + (i / columns - first_) * 28;
-      if (i == selected_) c.round(x, y, 44, 27, 4, app.colors.tint);
-      app.drawFlag(flags_[i], x + 4, y + 3, 36, 21);
+      const int x = 6 + (i % columns) * 62, y = 52 + (i / columns - first_) * 55;
+      if (i == selected_) c.round(x, y, 59, 52, 8, app.colors.tint);
+      app.drawFlag(flags_[i], x + 4, y + 8, 51, 36);
     }
     if (count) {
-      const FlagInfo& info = app.flag(flags_[selected_]);
-      c.textFit(F9B, info.name, 120, 113, app.colors.text, 224, Align::Center);
+      const std::string& name = app.flag(flags_[selected_]).name;
+      const Font& font = c.width(F22, name) <= 300 ? F22 : F17B;
+      c.textFit(font, name, 160, count > columns ? std::min(194, app.bottom() - 12) : 164, app.colors.text, 300,
+                Align::Center);
     } else {
-      c.text(F9B, favourites_ ? "No flags here yet" : "Nothing known well yet", 120, 62, app.colors.text2, Align::Center);
+      c.text(F19B, favourites_ ? "No flags here yet" : "Nothing known well yet", 160, 131, app.colors.text2, Align::Center);
     }
-    drawScrollMarks(app, first_, rows, (count + columns - 1) / columns, 20, 102);
-    if (favourites_) drawHints(app, {{"ok", "open"}, {"1-5", "level"}, {"0", "all"}, {"`", "back"}});
-    else drawHints(app, {{"ok", "open"}, {"`", "back"}});
+    drawScrollMarks(app, first_, rows, (count + columns - 1) / columns, 54, 158);
   }
 
-  Guide guide() override {
-    if (favourites_)
-      return {"Favourites", {{"; . , /", "move"}, {"ok", "open"}, {"1-5", "level"}, {"0", "all"}, {"`", "back"}}};
-    return {"Rarest", {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}}};
+  std::vector<Hint> hints() override {
+    if (favourites_) return {{"; . , /", "move"}, {"ok", "open"}, {"1-5", "level"}, {"0", "all"}, {"`", "back"}};
+    return {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -126,17 +123,17 @@ class DepthScreen : public Screen {
     c.clear(app.colors.background);
     drawTitle(app, "By depth");
     for (int level = 1; level <= kNicheLevels; level++) {
-      int y = 21 + (level - 1) * 19;
-      c.text(F9B, levelTitle(level), 8, y + 11, app.colors.text);
-      c.round(72, y + 4, 110, 7, 3, app.colors.fill);
+      const int middle = 56 + (level - 1) * 32;
+      c.text(F17B, levelTitle(level), 12, middle + 6, app.colors.text);
+      c.round(104, middle - 4, 130, 9, 4, app.colors.separator);
       if (caught_[level] && totals_[level])
-        c.round(72, y + 4, std::max(7, 110 * caught_[level] / totals_[level]), 7, 3, app.colors.tint);
-      c.text(F7, std::to_string(caught_[level]) + " / " + formatCount(totals_[level]), 233, y + 11, app.colors.text2, Align::Right);
+        c.round(104, middle - 4, std::max(9, 130 * caught_[level] / totals_[level]), 9, 4, app.colors.tint);
+      c.text(F15, std::to_string(caught_[level]) + " / " + formatCount(totals_[level]), 308, middle + 5, app.colors.text2,
+             Align::Right);
     }
-    drawHints(app, {{"`", "back"}});
   }
 
-  Guide guide() override { return {"By depth", {{"`", "back"}}}; }
+  std::vector<Hint> hints() override { return {{"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     if (e.key == Key::Back) app.pop();
@@ -161,45 +158,43 @@ class AchievementsScreen : public ListScreen {
     c.clear(app.colors.background);
     int flying = 0;
     for (const auto& row : rows_) flying += row.first->value(stats_) >= row.first->goal;
-    drawTitle(app, "Achievements", 130);
-    c.text(F7, std::to_string(flying) + " of " + std::to_string(rows_.size()) + " flying", 233, 13, app.colors.text2,
-           Align::Right);
-    const int visible = 4, count = int(rows_.size());
+    drawTitle(app, "Achievements", std::to_string(flying) + " of " + std::to_string(rows_.size()) + " flying");
+    const int visible = (app.bottom() - 81) / 32, count = int(rows_.size());
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 19 + row * 18;
+      const int i = first_ + row, y = 41 + row * 32;
       const Achievement& a = *rows_[i].first;
       const AchievementGroup& group = *rows_[i].second;
-      int value = std::min(a.value(stats_), a.goal);
-      bool on = i == selected_, done = value >= a.goal;
-      if (on) c.card(6, y, 228, 17, 4, app.colors.card, app.colors.tint);
+      const int value = std::min(a.value(stats_), a.goal);
+      const bool on = i == selected_, done = value >= a.goal;
+      if (on) c.card(6, y, 308, 31, 8, app.colors.background, app.colors.tint, 2);
       // A pennant that fills with its group's colour as you get closer.
-      c.fill(10, y + 3, 1, 12, app.colors.text2);
-      c.triangle(11, y + 3, 27, y + 7, 11, y + 11, app.colors.fill);
-      int reach = 16 * value / std::max(1, a.goal);
+      c.fill(16, y + 7, 2, 18, app.colors.keyBorder);
+      c.triangle(18, y + 7, 33, y + 13, 18, y + 19, app.colors.separator);
+      const int reach = 15 * value / std::max(1, a.goal);
       if (reach > 0) {
-        c.clip(11, y + 3, reach, 9);
-        c.triangle(11, y + 3, 27, y + 7, 11, y + 11, rgb(group.color));
+        c.clip(18, y + 7, reach, 12);
+        c.triangle(18, y + 7, 33, y + 13, 18, y + 19, rgb(group.color));
         c.unclip();
       }
-      c.textFit(F9B, a.title, 31, y + 12, app.colors.text, 144);
-      c.text(F7, done ? "flying" : formatCount(value) + "/" + formatCount(a.goal), 229, y + 12, app.colors.text2, Align::Right);
+      c.textFit(F17B, a.title, 40, y + 21, app.colors.text, 200);
+      c.text(F15, done ? "flying" : formatCount(value) + "/" + formatCount(a.goal), 306, y + 21, app.colors.text2,
+             Align::Right);
     }
     if (count) {
       const Achievement& a = *rows_[selected_].first;
-      int line = 102;
       const AchievementGroup& of = *rows_[selected_].second;
       const std::string heading = std::string(of.id) == "streaks" ? "Streaks" : of.title;
-      for (const auto& l : c.wrap(F7B, heading + " · " + a.detail, 232)) {
-        if (line > 115) break;
-        c.text(F7B, l, 120, line, app.colors.text, Align::Center), line += 12;
+      int line = 41 + visible * 32 + 19;
+      for (const auto& l : c.wrap(F15B, heading + " · " + a.detail, 296)) {
+        if (line > app.bottom() - 3) break;
+        c.text(F15B, l, 12, line, app.colors.text), line += 17;
       }
     }
-    drawScrollMarks(app, first_, visible, count, 20, 90);
-    drawHints(app, {{"; .", "move"}, {"`", "back"}});
+    drawScrollMarks(app, first_, visible, count, 42, 41 + visible * 32 - 4);
   }
 
-  Guide guide() override { return {"Achievements", {{"; .", "scroll"}, {"`", "back"}}}; }
+  std::vector<Hint> hints() override { return {{"; .", "scroll"}, {"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(rows_.size()))) return;
@@ -221,51 +216,44 @@ class ShelfScreen : public Screen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    c.text(F13, "Favourites", 7, 14, app.colors.text);
-    drawPill(app, 233 - pillWidth(app, "S · Share"), 4, "S · Share", false);
+    drawTabs(app, 1, false);
 
-    // Your depth, on Or.
-    c.round(6, 19, 95, 96, 6, kOr);
-    int depth = shelfDepth(flags_);
-    int level = levelForScore(depth);
-    c.text(F7, "Your depth", 11, 32, kSable);
-    c.text(F30, std::to_string(depth), 11, 61, kSable);
-    drawLadder(app, 11, 67, flags_.empty() ? 0 : level, 15, kSable, rgb(0xE0B81A));
-    if (!flags_.empty()) drawLevelTag(app, level, 97, 73);
+    // Your depth, on Or, centred in the room between the tabs and the keys.
+    const int high = flags_.empty() ? 136 : 116, top = (34 + app.bottom() - high) / 2;
+    const int depth = shelfDepth(flags_), level = levelForScore(depth);
+    c.round(6, top, 148, high, 9, kOr);
+    c.text(F15B, "Your depth", 16, top + 20, kSable);
+    c.text(F50, std::to_string(depth), 16, top + 65, kSable);
+    drawLadder(app, 16, top + 80, flags_.empty() ? 0 : level, 24, kSable, kOrDeep);
     std::string next;
     if (flags_.empty()) next = "Add favourites to start.";
     else if (level < kNicheLevels)
       next = std::to_string(levelFloor(level + 1) - depth) + " to " + levelTitle(level + 1);
     else next = "As deep as it goes.";
-    int y = flags_.empty() ? 85 : 98;
-    for (const auto& l : c.wrap(F6, next, 87)) {
-      if (y > 112) break;
-      c.text(F6, l, 11, y, kSable);
-      y += 12;
+    int y = top + 104;
+    for (const auto& l : c.wrap(F17B, next, 134)) {
+      if (y > top + high - 6) break;
+      c.text(F17B, l, 16, y, kSable);
+      y += 20;
     }
 
-    c.text(F9B, flagCount(flags_.size()), 108, 31, app.colors.text);
-    // The newest six, fanned.
-    int shown = std::min(6, int(flags_.size()));
-    for (int i = shown - 1; i >= 0; i--) app.drawFlag(flags_[i].flag, 108 + i * 18, 37 + (i % 2) * 2, 33, 22);
-    if (shown) {
-      std::string names;
-      for (int i = 0; i < std::min(3, shown); i++) names += (i ? ", " : "") + app.flag(flags_[i].flag).name;
-      if (flags_.size() > 3) names += " and " + std::to_string(flags_.size() - 3) + " more";
-      c.textFit(F6, names, 108, 75, app.colors.text2, 128);
+    constexpr int x = 162;
+    if (flags_.empty()) {
+      c.text(F22, flagCount(0), x, top + 75, app.colors.text);
+      return;
     }
-    int x = 108;
-    x += drawPill(app, x, 81, "U Unfold", true, F7B, 15, 5) + 4;
-    drawPill(app, x, 81, "D Depth", false, F7B, 15, 5);
-    x = 108;
-    x += drawPill(app, x, 99, "A Awards", false, F7B, 15, 5) + 4;
-    drawPill(app, x, 99, "R Rarest", false, F7B, 15, 5);
-    drawTabBar(app, 1);
+    c.text(F22, flagCount(flags_.size()), x, top + 24, app.colors.text);
+    const int shown = std::min(5, int(flags_.size()));
+    for (int i = 0; i < shown; i++) app.drawFlag(flags_[i].flag, x + i * 31, top + 39, 30, 22);
+    std::string names;
+    for (int i = 0; i < std::min(3, shown); i++) names += (i ? ", " : "") + app.flag(flags_[i].flag).name;
+    if (flags_.size() > 3) names += " and " + std::to_string(flags_.size() - 3) + " more";
+    c.textFit(F14, names, x, top + 81, app.colors.text2, 152);
+    drawLevelTag(app, level, x + levelTagWidth(app, level), top + 92);
   }
 
-  Guide guide() override {
-    return {"Favourites",
-            {{"U", "unfold"}, {"D", "depth"}, {"A", "awards"}, {"R", "rarest"}, {"S", "share"}, {"0", "settings"}}};
+  std::vector<Hint> hints() override {
+    return {{"U", "unfold"}, {"D", "depth"}, {"A", "awards"}, {"R", "rarest"}, {"S", "share"}, {"0", "settings"}};
   }
 
   void key(const KeyEvent& e) override {

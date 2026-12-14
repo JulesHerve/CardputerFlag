@@ -24,6 +24,6 @@ struct Font {
   uint8_t line;  // line height
 };
 
-extern const Font F6, F6B, F7, F7B, F9B, F11B, F13, F16, F30;
+extern const Font F13, F14, F14B, F15, F15B, F17B, F19B, F22, F26, F31, F50;
 
 }  // namespace fh

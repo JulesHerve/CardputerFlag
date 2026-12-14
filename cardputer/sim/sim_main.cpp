@@ -1,5 +1,6 @@
 // Runs the app on the computer: the same screens, the real card folder, keys from a script.
 //   python cardputer/sim/run.py <script.txt> <out-dir>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -59,13 +60,9 @@ struct SimPlatform : Platform {
     set = true;
   }
   void setTimeZone(const std::string&) override {}
-  std::vector<uint16_t> guide = std::vector<uint16_t>(kWidth * kHeight);
-  bool mirrored = true;
-  void present(const Canvas& c, bool mirror) override {
-    screen.assign(c.data(), c.data() + kWidth * kHeight);
-    mirrored = mirror;
+  void present(const uint16_t* rows, int top, int count) override {
+    std::copy(rows, rows + count * kWidth, screen.begin() + top * kWidth);
   }
-  void presentGuide(const Canvas& c) override { guide.assign(c.data(), c.data() + kWidth * kHeight); }
   void beep(Beep) override {}
   void brightness(int) override {}
   int battery() override { return 87; }
@@ -74,13 +71,9 @@ struct SimPlatform : Platform {
   std::string wifiNetwork() override { return ""; }
 
   void shot(const std::string& name) {
-    write(name, screen);
-    if (!mirrored) write(name + "-small", guide);
-  }
-  void write(const std::string& name, const std::vector<uint16_t>& pixels) {
     std::ofstream f(out + "/" + name + ".ppm", std::ios::binary);
     f << "P6\n" << kWidth << " " << kHeight << "\n255\n";
-    for (uint16_t c : pixels) {
+    for (uint16_t c : screen) {
       char rgb[3] = {char((c >> 11) * 255 / 31), char(((c >> 5) & 63) * 255 / 63), char((c & 31) * 255 / 31)};
       f.write(rgb, 3);
     }

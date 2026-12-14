@@ -14,7 +14,7 @@ namespace fh {
 struct Settings {
   bool dark = false;
   bool sound = false;  // silent unless switched on
-  bool keyGuide = true;  // the small screen lists the keys; off, it copies the big one
+  bool keyHints = true;  // the bar along the bottom that lists the keys
   int brightness = 140;
   int idleMinutes = 2;
   std::string timeZone = "GMT0BST,M3.5.0/1,M10.5.0";  // UK

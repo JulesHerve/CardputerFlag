@@ -53,7 +53,7 @@ void Store::load() {
     const std::string &key = f[0], &value = f[1];
     if (key == "dark") settings.dark = value == "1";
     else if (key == "sound") settings.sound = value == "1";
-    else if (key == "guide") settings.keyGuide = value == "1";
+    else if (key == "guide") settings.keyHints = value == "1";
     else if (key == "brightness") settings.brightness = int(integer(value));
     else if (key == "idle") settings.idleMinutes = int(integer(value));
     else if (key == "tz") settings.timeZone = value;
@@ -90,7 +90,7 @@ void Store::load() {
 
 void Store::saveSettings() {
   std::string out = line({"dark", settings.dark ? "1" : "0"}) + line({"sound", settings.sound ? "1" : "0"}) +
-                    line({"guide", settings.keyGuide ? "1" : "0"}) +
+                    line({"guide", settings.keyHints ? "1" : "0"}) +
                     line({"brightness", num(int64_t(settings.brightness))}) +
                     line({"idle", num(int64_t(settings.idleMinutes))}) + line({"tz", settings.timeZone});
   if (settings.nichesChosen) {

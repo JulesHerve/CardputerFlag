@@ -18,14 +18,14 @@ uint16_t blend(uint16_t under, uint16_t over, int alpha) {
 
 void Canvas::clip(int x, int y, int w, int h) {
   cx0_ = std::max(0, x);
-  cy0_ = std::max(0, y);
+  cy0_ = std::max(top_, y);
   cx1_ = std::min(kWidth, x + w);
-  cy1_ = std::min(kHeight, y + h);
+  cy1_ = std::min(top_ + bandRows(), y + h);
 }
 
 void Canvas::pixel(int x, int y, uint16_t color, int alpha) {
   if (x < cx0_ || y < cy0_ || x >= cx1_ || y >= cy1_) return;
-  uint16_t& p = pixels_[y * kWidth + x];
+  uint16_t& p = pixels_[(y - top_) * kWidth + x];
   p = blend(p, color, alpha);
 }
 
@@ -33,16 +33,16 @@ void Canvas::fill(int x, int y, int w, int h, uint16_t color) {
   int x0 = std::max(x, cx0_), x1 = std::min(x + w, cx1_);
   int y0 = std::max(y, cy0_), y1 = std::min(y + h, cy1_);
   for (int row = y0; row < y1; row++)
-    for (int col = x0; col < x1; col++) pixels_[row * kWidth + col] = color;
+    for (int col = x0; col < x1; col++) pixels_[(row - top_) * kWidth + col] = color;
 }
 
 void Canvas::shade(int x, int y, int w, int h, uint16_t color, int alpha) {
-  for (int row = y; row < y + h; row++)
+  for (int row = std::max(y, cy0_); row < std::min(y + h, cy1_); row++)
     for (int col = x; col < x + w; col++) pixel(col, row, color, alpha);
 }
 
 void Canvas::round(int x, int y, int w, int h, int radius, uint16_t color) {
-  if (w <= 0 || h <= 0) return;
+  if (w <= 0 || h <= 0 || !visible(y, h)) return;
   radius = std::max(0, std::min(radius, std::min(w, h) / 2));
   fill(x, y + radius, w, h - 2 * radius, color);
   fill(x + radius, y, w - 2 * radius, radius, color);
@@ -60,9 +60,9 @@ void Canvas::round(int x, int y, int w, int h, int radius, uint16_t color) {
   }
 }
 
-void Canvas::card(int x, int y, int w, int h, int radius, uint16_t inside, uint16_t border) {
+void Canvas::card(int x, int y, int w, int h, int radius, uint16_t inside, uint16_t border, int thickness) {
   round(x, y, w, h, radius, border);
-  round(x + 1, y + 1, w - 2, h - 2, radius - 1, inside);
+  round(x + thickness, y + thickness, w - 2 * thickness, h - 2 * thickness, radius - thickness, inside);
 }
 
 void Canvas::line(int x0, int y0, int x1, int y1, uint16_t color) {
@@ -84,7 +84,7 @@ void Canvas::triangle(int x0, int y0, int x1, int y1, int x2, int y2, uint16_t c
   auto edge = [](float ax, float ay, float bx, float by, float px, float py) {
     return (bx - ax) * (py - ay) - (by - ay) * (px - ax);
   };
-  for (int y = top; y < bottom; y++) {
+  for (int y = std::max(top, cy0_); y < std::min(bottom, cy1_); y++) {
     for (int x = left; x < right; x++) {
       int hits = 0;
       for (int s = 0; s < 4; s++) {
@@ -126,7 +126,7 @@ int Canvas::text(const Font& font, const std::string& s, int x, int baseline, ui
     const GlyphImage& image = g->phase[pen & 3];
     int left = (pen >> 2) + image.left, top = baseline + image.top;
     const uint8_t* bits = font.bits + image.offset;
-    for (int i = 0; i < image.width * image.height; i++) {
+    for (int i = 0; visible(top, image.height) && i < image.width * image.height; i++) {
       int v = (i & 1) ? bits[i >> 1] & 15 : bits[i >> 1] >> 4;
       if (v) pixel(left + i % image.width, top + i / image.width, color, v == 15 ? 16 : v);
     }
@@ -180,7 +180,7 @@ std::vector<std::string> Canvas::wrap(const Font& font, const std::string& s, in
 }
 
 void Canvas::imagePart(const uint8_t* bytes, int sw, int sx, int sy, int x, int y, int w, int h, bool transparent) {
-  for (int row = 0; row < h; row++) {
+  for (int row = std::max(0, cy0_ - y); row < std::min(h, cy1_ - y); row++) {
     for (int col = 0; col < w; col++) {
       const uint8_t* p = bytes + ((sy + row) * sw + sx + col) * 2;
       uint16_t c = uint16_t((p[0] << 8) | p[1]);
@@ -196,7 +196,7 @@ void Canvas::image(const uint8_t* bytes, int sw, int sh, int x, int y, int dw, i
     return;
   }
   // Area averaging in 1/256ths of a source pixel.
-  for (int row = 0; row < dh; row++) {
+  for (int row = std::max(0, cy0_ - y); row < std::min(dh, cy1_ - y); row++) {
     int y0 = row * sh * 256 / dh, y1 = (row + 1) * sh * 256 / dh;
     for (int col = 0; col < dw; col++) {
       int x0 = col * sw * 256 / dw, x1 = (col + 1) * sw * 256 / dw;

@@ -18,18 +18,26 @@ static const char* tierName(int tier) { return tier == 1 ? "Uncommon" : "Niche";
 
 void drawField(App& app, const std::string& text, const std::string& placeholder, int x, int y, int w, int h, bool secret) {
   Canvas& c = app.canvas;
-  c.card(x, y, w, h, 5, app.colors.card, app.colors.text);
+  c.card(x, y, w, h, 9, app.colors.card, app.colors.text, 2);
   std::string shown = secret ? std::string(text.size(), '*') : text;
-  int baseline = y + (h + F9B.cap + 1) / 2;
+  const int baseline = y + (h + F19B.cap + 1) / 2;
   if (shown.empty()) {
-    c.fill(x + 6, baseline - F9B.cap - 1, 1, F9B.cap + 3, app.colors.text);
-    c.textFit(F7, placeholder, x + 9, baseline - 1, app.colors.text3, w - 14);
+    c.fill(x + 11, baseline - F19B.cap - 1, 1, F19B.cap + 4, app.colors.text);
+    c.textFit(F15B, placeholder, x + 15, baseline - 1, app.colors.text3, w - 24);
     return;
   }
   // The end of the text stays visible.
-  while (c.width(F9B, shown) > w - 16 && !shown.empty()) shown.erase(0, 1);
-  int width = c.text(F9B, shown, x + 7, baseline, app.colors.text);
-  c.fill(x + 8 + width, baseline - F9B.cap - 1, 1, F9B.cap + 3, app.colors.text);
+  while (c.width(F19B, shown) > w - 26 && !shown.empty()) shown.erase(0, 1);
+  const int width = c.text(F19B, shown, x + 11, baseline, app.colors.text);
+  c.fill(x + 12 + width, baseline - F19B.cap - 1, 2, F19B.cap + 4, app.colors.text);
+}
+
+/** The shorter names the lists use for a few long titles. */
+static std::string listTitle(const std::string& title) {
+  if (title == "States, counties & towns") return "States & towns";
+  if (title == "United Kingdom \xE2\x80\x94 Countries") return "United Kingdom";
+  if (title.rfind("Partially Recognised", 0) == 0) return "Partially Recognised";
+  return title;
 }
 
 namespace {
@@ -57,33 +65,32 @@ class LearnScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawTitle(app, "Learn");
-    int w = pillWidth(app, "/ Search");
-    drawPill(app, 233 - w, 4, "/ Search", false);
-    const int visible = 5, count = int(categories_.size());
+    drawTabs(app, 0, true);
+    // Without the key bar the rows spread into its space.
+    const int pitch = app.bottom() < kHeight ? 34 : 39, high = pitch - 1;
+    const int visible = (app.bottom() - 36 + 1) / pitch, count = int(categories_.size());
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 19 + row * 17;
+      const int i = first_ + row, y = 36 + row * pitch;
       const Category& category = categories_[i];
-      bool on = i == selected_;
-      uint16_t text = on ? app.colors.onTint : app.colors.text;
-      if (on) c.round(6, y, 228, 16, 4, app.colors.tint);
-      else c.fill(10, y + 16, 220, 1, app.colors.separator);
-      for (int k = 0; k < 2 && k < int(category.flags.size()); k++) app.drawFlag(category.flags[k], 10 + k * 16, y + 3, 15, 10);
-      c.textFit(F9B, category.title, 44, y + 13, text, 210 - 44 - c.width(F7, std::to_string(category.packs.size())));
-      int cw = c.width(F7, std::to_string(category.packs.size()));
-      c.text(F7, std::to_string(category.packs.size()), 223 - cw, y + 12, on ? app.colors.onTint : app.colors.text2);
-      c.line(226, y + 5, 228, y + 8, app.colors.text2);
-      c.line(228, y + 8, 226, y + 11, app.colors.text2);
-      if (learned_[i] > 0) c.fill(44, y + 15, std::max(2, int(160 * learned_[i])), 1, on ? app.colors.onTint : app.colors.tint);
+      const bool on = i == selected_;
+      const uint16_t text = on ? app.colors.onTint : app.colors.text;
+      drawRow(app, y, high, on);
+      for (int k = 0; k < 2 && k < int(category.flags.size()); k++)
+        app.drawFlag(category.flags[k], 12 + k * 33, y + (high - 17) / 2, 26, 17);
+      const std::string packs = std::to_string(category.packs.size());
+      const int right = 298 - c.width(F15, packs);
+      const std::string title = listTitle(category.title);
+      const Font& font = c.width(F17B, title) <= right - 82 ? F17B : F15B;
+      c.textFit(font, title, 76, y + (high + font.cap + 1) / 2, text, right - 82);
+      c.text(F15, packs, right, y + (high + F15.cap + 1) / 2, on ? app.colors.onTint : app.colors.text2);
+      drawChevron(app, 303, y + high / 2 - 4, on ? app.colors.onTint : app.colors.text2);
+      if (learned_[i] > 0)
+        c.fill(76, y + high - 3, std::max(3, int(200 * learned_[i])), 2, on ? app.colors.onTint : app.colors.tint);
     }
-    drawScrollMarks(app, first_, visible, count, 20, 103);
-    drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"2", "favourites"}, {"0", "settings"}});
   }
 
-  Guide guide() override {
-    return {"Learn", {{"; .", "choose"}, {"ok", "open"}, {"/", "search"}, {"0", "settings"}}};
-  }
+  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "open"}, {"/", "search"}, {"0", "settings"}}; }
 
   void key(const KeyEvent& e) override;
 
@@ -109,36 +116,34 @@ class CategoryScreen : public ListScreen {
       known += app.store.familiar(app.sd.pack(pack).id);
       total += app.sd.pack(pack).count;
     }
-    std::string summary = countLabel(int(category_.packs.size()), "pack") + " · " +
-                          std::to_string(total ? int(jsRound(100.0 * known / total)) : 0) + "% learned";
-    int right = c.text(F6, summary, 233, 13, app.colors.text2, Align::Right);
-    c.textFit(F11B, category_.title, 7, 14, app.colors.text, 222 - right);
-    const int visible = 4, count = int(category_.packs.size());
+    drawTitle(app, listTitle(category_.title),
+              countLabel(int(category_.packs.size()), "pack") + " · " +
+                  std::to_string(total ? int(jsRound(100.0 * known / total)) : 0) + "% learned");
+    const int visible = (app.bottom() - 43 + 3) / 55, count = int(category_.packs.size());
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 19 + row * 24;
+      const int i = first_ + row, y = 43 + row * 55;
       const PackInfo& pack = app.sd.pack(category_.packs[i]);
-      bool on = i == selected_;
-      uint16_t text = on ? app.colors.onTint : app.colors.text, soft = on ? app.colors.onTint : app.colors.text2;
-      if (on) c.round(6, y, 228, 23, 4, app.colors.tint);
-      else c.fill(10, y + 23, 220, 1, app.colors.separator);
-      if (pack.countryFlag >= 0) app.drawFlag(pack.countryFlag, 10, y + 4, 21, 14);
-      else c.round(12, y + 6, 17, 10, 2, app.colors.fill);
-      c.textFit(F9B, pack.title, 36, y + 13, text, 160);
-      float share = pack.count ? float(app.store.familiar(pack.id)) / pack.count : 0;
-      c.fill(36, y + 18, 120, 2, on ? app.colors.card : app.colors.fill);
-      if (share > 0) c.fill(36, y + 18, std::max(2, int(120 * share)), 2, on ? app.colors.onTint : app.colors.tint);
-      int x = 228;
-      if (isUnlocked(pack)) c.text(F7, std::to_string(pack.count), x, y + 14, soft, Align::Right);
-      else drawLock(app, x - 6, y + 6, soft);
+      const bool on = i == selected_;
+      const uint16_t text = on ? app.colors.onTint : app.colors.text, soft = on ? app.colors.onTint : app.colors.text2;
+      drawRow(app, y, 52, on);
+      if (pack.countryFlag >= 0) app.drawFlag(pack.countryFlag, 12, y + 13, 38, 26);
+      else c.round(14, y + 16, 34, 20, 3, app.colors.specimen);
+      const std::string title = listTitle(pack.title);
+      const Font& font = c.width(F17B, title) <= 214 ? F17B : F15B;
+      c.textFit(font, title, 56, y + 27, text, 214);
       // Nicheness: the pack's level on the five-dash meter.
-      drawLadder(app, 162, y + 18, levelForScore(std::max(0.0, pack.niche)), 4, text, on ? app.colors.card : app.colors.fill);
+      drawLadder(app, 56, y + 37, levelForScore(std::max(0.0, pack.niche)), 12, text,
+                 on ? app.colors.card : app.colors.separator);
+      const float share = pack.count ? float(app.store.familiar(pack.id)) / pack.count : 0;
+      if (share > 0) c.fill(56, y + 45, std::max(3, int(200 * share)), 2, on ? app.colors.onTint : app.colors.tint);
+      if (isUnlocked(pack)) c.text(F15B, std::to_string(pack.count), 308, y + 32, soft, Align::Right);
+      else drawLock(app, 298, y + 20, soft);
     }
-    drawScrollMarks(app, first_, visible, count, 20, 112);
-    drawHints(app, {{";", "up"}, {".", "down"}, {"ok", "open"}, {"`", "back"}});
+    drawScrollMarks(app, first_, visible, count, 45, app.bottom() - 4);
   }
 
-  Guide guide() override { return {"Packs", {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}}; }
+  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(category_.packs.size()))) return;
@@ -159,35 +164,34 @@ class SearchScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawField(app, field_.text, "Search flags and packs", 6, 3, 228, 17);
-    const int visible = 5, count = int(results_.size());
+    drawField(app, field_.text, "Search flags and packs", 6, 11, 308, 37);
+    const int visible = (app.bottom() - 54 + 1) / 43, count = int(results_.size());
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 23 + row * 18;
+      const int i = first_ + row, y = 54 + row * 43;
       const Result& r = results_[i];
-      bool on = i == selected_;
-      uint16_t text = on ? app.colors.onTint : app.colors.text;
-      if (on) c.round(6, y, 228, 17, 4, app.colors.tint);
+      const bool on = i == selected_;
+      const uint16_t text = on ? app.colors.onTint : app.colors.text;
+      drawRow(app, y, 42, on);
       if (r.pack >= 0) {
         const PackInfo& pack = app.sd.pack(r.pack);
-        if (pack.countryFlag >= 0) app.drawFlag(pack.countryFlag, 10, y + 2, 21, 13);
-        else c.round(12, y + 4, 17, 9, 2, app.colors.fill);
-        c.textFit(F9B, pack.title, 36, y + 12, text, 160);
-        c.text(F6, "pack", 229, y + 12, on ? app.colors.onTint : app.colors.text2, Align::Right);
+        if (pack.countryFlag >= 0) app.drawFlag(pack.countryFlag, 12, y + 9, 36, 24);
+        else c.round(14, y + 12, 32, 18, 3, app.colors.specimen);
+        c.textFit(F19B, pack.title, 54, y + 28, text, 214);
+        c.text(F14, "pack", 308, y + 27, on ? app.colors.onTint : app.colors.text2, Align::Right);
       } else {
-        app.drawFlag(r.flag, 10, y + 2, 21, 13);
-        c.textFit(F9B, app.flag(r.flag).name, 36, y + 12, text, 188);
+        app.drawFlag(r.flag, 12, y + 9, 36, 24);
+        c.textFit(F19B, app.flag(r.flag).name, 54, y + 28, text, 254);
       }
     }
     if (results_.empty())
-      c.text(F7, field_.text.empty() ? "Type a flag, a place or a pack" : "Nothing found", kWidth / 2, 60,
+      c.text(F17B, field_.text.empty() ? "Type a flag, a place or a pack" : "Nothing found", kWidth / 2, 122,
              app.colors.text2, Align::Center);
-    drawScrollMarks(app, first_, visible, count, 23, 112);
-    drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"`", "back"}});
+    drawScrollMarks(app, first_, visible, count, 56, app.bottom() - 4);
   }
 
-  Guide guide() override {
-    return {"Search", {{"a-z", "type"}, {"; .", "choose"}, {"ok", "open"}, {"del", "erase"}, {"`", "back"}}};
+  std::vector<Hint> hints() override {
+    return {{"a-z", "type"}, {"; .", "choose"}, {"ok", "open"}, {"del", "erase"}, {"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -262,67 +266,53 @@ class PackScreen : public Screen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    int tag = drawLevelTag(app, levelForScore(std::max(0.0, info_.niche)), 233, 3);
-    drawTitle(app, info_.title, 222 - tag);
+    const int tag = drawLevelTag(app, levelForScore(std::max(0.0, info_.niche)), 315, 3);
+    const int room = 315 - tag - 12;
+    const Font& heading = c.width(F19B, info_.title) <= room ? F19B : c.width(F17B, info_.title) <= room ? F17B : F15B;
+    c.textFit(heading, info_.title, 5, 19, app.colors.text, room);
 
     int counts[4] = {0, 0, 0, 0};
     for (const auto& region : data_.places)
       if (region.quizzable) counts[int(mastery(region))]++;
     for (int i = 0; i < 4; i++) {
-      int x = 6 + i * 58;
-      bool mastered = i == 3;
-      if (mastered) c.round(x, 19, 54, 29, 5, app.colors.tint);
-      else c.card(x, 19, 54, 29, 5, app.colors.card, app.colors.separator);
-      uint16_t text = mastered ? app.colors.onTint : app.colors.text;
-      c.text(F9B, std::to_string(counts[i]), x + 27, 32, text, Align::Center);
-      c.text(F6, masteryTitle(Mastery(i)), x + 27, 44, mastered ? app.colors.onTint : app.colors.text2, Align::Center);
+      const int x = 4 + i * 79;
+      const bool mastered = i == 3;
+      if (mastered) c.round(x, 28, 75, 43, 7, app.colors.tint);
+      else c.card(x, 28, 75, 43, 7, app.colors.card, app.colors.separator);
+      const uint16_t text = mastered ? app.colors.onTint : app.colors.text;
+      c.text(F19B, std::to_string(counts[i]), x + 37, 47, text, Align::Center);
+      c.text(F14B, masteryTitle(Mastery(i)), x + 37, 65, text, Align::Center);
     }
 
     const int count = int(order_.size());
-    int page = focus_ < 0 ? 0 : focus_ / kAcross * kAcross;
+    const int page = focus_ < 0 ? 0 : focus_ / kAcross * kAcross;
     for (int k = 0; k < kAcross && page + k < count; k++) {
       const ListPlace& region = data_.places[order_[page + k]];
-      int x = 9 + k * 58;
-      if (page + k == focus_) c.round(x - 5, 49, 58, 43, 4, app.colors.tint);
-      if (region.flag >= 0) app.drawFlag(region.flag, x + 2, 51, 44, 27);
-      else c.card(x + 2, 51, 44, 27, 2, app.colors.fill, app.colors.separator);
-      Mastery m = mastery(region);
+      const int centre = 43 + k * 78;
+      const bool on = page + k == focus_;
+      if (on) c.round(centre - 39, 75, 78, 60, 8, app.colors.tint);
+      if (region.flag >= 0) app.drawFlag(region.flag, centre - 28, 78, 56, 37);
+      else c.card(centre - 28, 78, 56, 37, 3, app.colors.specimen, app.colors.separator);
+      const Mastery m = mastery(region);
       if (m != Mastery::New) {
         const uint16_t dot[] = {0, kGrey500, kWhite, kOr};
-        c.round(x + 41, 73, 7, 7, 3, kSable);
-        c.round(x + 42, 74, 5, 5, 2, dot[int(m)]);
+        c.round(centre + 21, 108, 11, 11, 5, kSable);
+        c.round(centre + 23, 110, 7, 7, 3, dot[int(m)]);
       }
-      c.textFit(F6, region.name, x + 24, 89, page + k == focus_ ? app.colors.onTint : app.colors.text, 56, Align::Center);
+      c.textFit(F13, region.name, centre, 129, on ? app.colors.onTint : app.colors.text, 80, Align::Center);
     }
 
-    bool unlocked = isUnlocked(info_);
-    int x = 6;
-    if (unlocked) {
-      int w = pillWidth(app, "ok Learn", F7B) + 9;
-      c.round(x, 93, w, 15, 7, focus_ < 0 ? app.colors.tint : app.colors.card);
-      uint16_t text = focus_ < 0 ? app.colors.onTint : app.colors.text;
-      drawPlay(app, x + 7, 96, text);
-      c.text(F7B, "ok Learn", x + 15, 104, text);
-      x += w + 4;
-    } else {
-      int w = pillWidth(app, "Locked", F7B) + 9;
-      c.round(x, 93, w, 15, 7, app.colors.fill);
-      drawLock(app, x + 6, 96, app.colors.text2);
-      c.text(F7B, "Locked", x + 15, 104, app.colors.text2);
-      x += w + 4;
+    int y = 152;
+    for (const auto& line : c.wrap(F14, status(), 312)) {
+      if (y > app.bottom() - 4) break;
+      c.text(F14, line, 4, y, app.colors.text2);
+      y += 17;
     }
-    static const char* const sorts[] = {"name", "depth", "progress"};
-    x += drawPill(app, x, 93, std::string("O ") + sorts[sort_] + (reversed_ ? " ^" : ""), false) + 4;
-    drawPill(app, x, 93, "R Reset", false, F7B, 15, 6);
-
-    c.textFit(F6, status(), 7, 116, app.colors.text2, 226);
-    drawHints(app, {{", /", "move"}, {"ok", focus_ >= 0 ? "open" : isUnlocked(info_) ? "learn" : "locked"}, {"I", "invert"}, {"`", "back"}});
   }
 
-  Guide guide() override {
+  std::vector<Hint> hints() override {
     const char* ok = focus_ >= 0 ? "open" : isUnlocked(info_) ? "learn" : "locked";
-    return {"Pack",
-            {{", /", "flag"}, {"; .", "row"}, {"ok", ok}, {"O", "sort"}, {"I", "reverse"}, {"R", "reset"}, {"`", "back"}}};
+    return {{"; . , /", "move"}, {"ok", ok}, {"O", "sort"}, {"I", "reverse"}, {"R", "reset"}, {"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -385,24 +375,26 @@ class PackScreen : public Screen {
     if (reversed_) std::reverse(order_.begin(), order_.end());
   }
 
+  /** What's due, how the flags are sorted, and the pack's description. */
   std::string status() {
     if (!isUnlocked(info_))
       return std::string("Browse for free. Unlock ") + tierName(info_.tier) + " on your phone to study this pack.";
-    std::string out;
-    if (!app.platform.clockSet()) return info_.subtitle;
-    int64_t now = app.platform.now();
-    int fresh = 0, due = 0;
-    for (const auto& region : data_.places) {
-      if (!region.quizzable) continue;
-      auto found = records_.find(region.id);
-      if (found == records_.end() || found->second.state.lastReviewed < 0) fresh++;
-      else if (found->second.state.due <= now) due++;
+    int due = 0;
+    if (app.platform.clockSet()) {
+      const int64_t now = app.platform.now();
+      for (const auto& region : data_.places) {
+        if (!region.quizzable) continue;
+        auto found = records_.find(region.id);
+        if (found != records_.end() && found->second.state.lastReviewed >= 0 && found->second.state.due <= now) due++;
+      }
     }
-    if (due && fresh) out = std::to_string(due) + " due · " + std::to_string(fresh) + " new";
-    else if (due) out = std::to_string(due) + " due for review";
-    else if (fresh) out = std::to_string(fresh) + " new";
-    else out = "All caught up.";
-    if (!info_.subtitle.empty()) out += " · " + info_.subtitle;
+    static const char* const sorts[] = {"name", "depth", "progress"};
+    std::string out = due ? std::to_string(due) + " due · " : "";
+    out += std::string("by ") + sorts[sort_] + (reversed_ ? " \xE2\x86\x91" : "");
+    std::string about = info_.subtitle;
+    const size_t at = about.find("2 observer states");
+    if (at != std::string::npos) about.replace(at, 17, "2 observers");
+    if (!about.empty()) out += " · " + about;
     return out;
   }
 
@@ -425,16 +417,15 @@ class GridScreen : public ListScreen {
     c.clear(app.colors.background);
     drawTitle(app, title_);
     for (int i = 0; i < int(flags_.size()) && i < 4; i++) {
-      int x = 6 + (i % 2) * 116, y = 19 + (i / 2) * 48;
-      bool on = i == selected_;
-      c.round(x, y, 112, 46, 5, on ? app.colors.tint : app.colors.card);
-      app.drawFlag(flags_[i], x + 24, y + 3, 64, 30);
-      c.textFit(F7B, app.flag(flags_[i]).name, x + 56, y + 42, on ? app.colors.onTint : app.colors.text, 106, Align::Center);
+      const int x = 6 + (i % 2) * 156, y = 42 + (i / 2) * 82;
+      const bool on = i == selected_;
+      c.round(x, y, 152, 78, 9, on ? app.colors.tint : app.colors.card);
+      app.drawFlag(flags_[i], x + 34, y + 7, 84, 45);
+      c.textFit(F14B, app.flag(flags_[i]).name, x + 76, y + 68, on ? app.colors.onTint : app.colors.text, 146, Align::Center);
     }
-    drawHints(app, {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}});
   }
 
-  Guide guide() override { return {"Lookalikes", {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}}}; }
+  std::vector<Hint> hints() override { return {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     int n = std::min(4, int(flags_.size()));
@@ -456,19 +447,20 @@ class PackListScreen : public ListScreen {
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
     drawTitle(app, "In these packs");
-    const int visible = 5, count = int(packs_.size());
+    const int visible = (app.bottom() - 42 + 2) / 46, count = int(packs_.size());
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 19 + row * 19;
-      bool on = i == selected_;
-      if (on) c.round(6, y, 228, 18, 4, app.colors.tint);
-      c.textFit(F9B, app.sd.pack(packs_[i]).title, 12, y + 12, on ? app.colors.onTint : app.colors.text, 214);
+      const int i = first_ + row, y = 42 + row * 46;
+      const bool on = i == selected_;
+      drawRow(app, y, 44, on);
+      const std::string& title = app.sd.pack(packs_[i]).title;
+      const Font& font = c.width(F19B, title) <= 296 ? F19B : F15B;
+      c.textFit(font, title, 12, y + (44 + font.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, 296);
     }
-    drawScrollMarks(app, first_, visible, count, 20, 112);
-    drawHints(app, {{";", "up"}, {".", "down"}, {"ok", "open"}, {"`", "back"}});
+    drawScrollMarks(app, first_, visible, count, 44, app.bottom() - 4);
   }
 
-  Guide guide() override { return {"Its packs", {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}}; }
+  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(packs_.size()))) return;
@@ -495,25 +487,19 @@ class FlagScreen : public Screen {
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
     const PackInfo& pack = app.sd.pack(pack_);
-    drawClose(app, region_.rank > 0 ? flagNumber(region_.rank) : "");
-    int level = region_.niche >= 0 ? levelForScore(region_.niche) : 0;
-    drawLevelTag(app, level, 233, 3);
-    if (region_.flag >= 0) drawFieldCard(app, region_.flag, 6, 18, 105, 92, 94, 68);
-    else c.round(6, 18, 105, 92, 5, app.colors.specimen);
-    const int x = 117, width = 120;
-    int y = 32 + std::min(14, drawFlagName(app, region_.name, x, 19, width, app.colors.text) - 16);
-    if (page_ == 0) drawFacts(c, pack, x, y, width);
-    else drawDetails(c, x, y, width);
-    if (page_ == 0) drawHints(app, {{"F", "favourite"}, {"L", "lookalikes"}, {"P", "packs"}, {"S", "share"}});
-    else {
-      const std::string at = "more " + std::to_string(page_) + "/" + std::to_string(pages_);
-      drawHints(app, {{";", "up"}, {".", at.c_str()}, {"F", "favourite"}, {"`", "back"}});
-    }
+    drawCross(app, 6, 9, app.colors.text);
+    if (region_.rank > 0) c.text(F17B, flagNumber(region_.rank), 20, 20, app.colors.text);
+    drawLevelTag(app, region_.niche >= 0 ? levelForScore(region_.niche) : 0, 314, 5);
+    if (region_.flag >= 0) drawFieldCard(app, region_.flag, 6, 36, 134, 142, 120, 92);
+    else c.round(6, 36, 134, 142, 9, app.colors.specimen);
+    int lines = 1;
+    const int below = drawName(c, lines);
+    if (page_ == 0) drawFacts(c, pack, below, lines);
+    else drawDetails(c, below);
   }
 
-  Guide guide() override {
-    return {"Flag",
-            {{"F", "favourite"}, {"L", "alikes"}, {"P", "packs"}, {"S", "share"}, {"; .", "more"}, {"`", "back"}}};
+  std::vector<Hint> hints() override {
+    return {{"F", "favourite"}, {"L", "alikes"}, {"P", "packs"}, {"S", "share"}, {"; .", "more"}, {"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -543,54 +529,86 @@ class FlagScreen : public Screen {
   }
 
  private:
-  void drawFacts(Canvas& c, const PackInfo& pack, int x, int y, int width) {
-    std::string kind = pack.kind + (pack.country.empty() ? "" : " · " + pack.country);
-    c.textFit(F7, kind, x, y + 12, app.colors.text2, width);
-    const char* labels[] = {"Depth", "Ratio", "Rank"};
-    std::string values[] = {region_.niche >= 0 ? std::to_string(int(jsRound(region_.niche))) : "-",
-                            info_.ratio.empty() ? "-" : info_.ratio,
-                            region_.rank > 0 ? "#" + formatCount(region_.rank) : "-"};
-    const int columns[] = {x, x + 35, x + 74}, widths[] = {33, 37, 45};
-    for (int i = 0; i < 3; i++) {
-      c.text(F6, labels[i], columns[i], y + 25, app.colors.text2);
-      c.textFit(F9B, values[i], columns[i], y + 38, app.colors.text, widths[i]);
+  static constexpr int kColumn = 148, kRoom = 166;
+
+  /** The name, in up to three lines. Returns the last baseline and counts the lines. */
+  int drawName(Canvas& c, int& count) {
+    const std::string& name = region_.name;
+    if (c.width(F22, name) <= kRoom) {
+      c.text(F22, name, kColumn, 52, app.colors.text);
+      count = 1;
+      return 54;
     }
-    int chipX = x;
-    for (size_t i = 0; i < info_.tinctures.size() && y <= 36; i++) {
-      int t = info_.tinctures[i];
-      if (t >= int(app.tinctures().size())) continue;
-      int w = c.width(F6B, app.tinctures()[t].name) + 15;
-      if (chipX + w > 237) {
-        c.text(F6B, "+" + std::to_string(info_.tinctures.size() - i), chipX, y + 52, app.colors.text2);
-        break;
-      }
-      c.card(chipX, y + 42, w, 13, 6, app.colors.card, app.colors.separator);
-      c.round(chipX + 3, y + 45, 7, 7, 2, kGrey500);
-      c.round(chipX + 4, y + 46, 5, 5, 1, rgb(app.tinctures()[t].color));
-      c.text(F6B, app.tinctures()[t].name, chipX + 12, y + 52, app.colors.text);
-      chipX += w + 2;
+    auto lines = c.wrap(F19B, name, kRoom);
+    const Font& font = lines.size() <= 2 ? F19B : F15B;
+    if (lines.size() > 2) lines = c.wrap(F15B, name, kRoom);
+    count = std::min(3, int(lines.size()));
+    const int step = font.cap + 8;
+    for (int i = 0; i < count; i++) {
+      std::string line = lines[i];
+      if (i == 2 && lines.size() > 3) line += " " + lines[3];
+      c.textFit(font, line, kColumn, 54 + i * step, app.colors.text, kRoom);
     }
-    if (region_.flag < 0) {
-      c.text(F7, "This place has no flag.", x, y + 52, app.colors.text2);
-      return;
-    }
-    bool favourite = app.store.isFavourite(app.sd.pack(pack_).id, region_.id);
-    std::string label = favourite ? "Favourite" : "Add favourite";
-    int w = c.width(F7B, label) + 24;
-    int buttonY = std::min(y + 57, 101);
-    c.round(x, buttonY, w, 15, 7, favourite ? app.colors.tint : app.colors.card);
-    uint16_t text = favourite ? app.colors.onTint : app.colors.text;
-    drawHeart(app, x + 8, buttonY + 4, favourite, text);
-    c.text(F7B, label, x + 18, buttonY + 11, text);
+    return 54 + (count - 1) * step;
   }
 
-  void drawDetails(Canvas& c, int x, int y, int width) {
+  void drawFacts(Canvas& c, const PackInfo& pack, int y, int nameLines) {
+    if (nameLines == 1) {
+      std::string kind = pack.kind + (pack.country.empty() ? "" : " · " + pack.country);
+      c.textFit(F14B, kind, kColumn, y + 19, app.colors.text2, kRoom);
+      y += 19;
+    }
+    const char* labels[] = {"Depth", "Ratio", "Rank"};
+    const std::string values[] = {region_.niche >= 0 ? std::to_string(int(jsRound(region_.niche))) : "-",
+                                  info_.ratio.empty() ? "-" : info_.ratio,
+                                  region_.rank > 0 ? "#" + formatCount(region_.rank) : "-"};
+    const int columns[] = {kColumn, kColumn + 60, kColumn + 114}, widths[] = {56, 50, 52};
+    for (int i = 0; i < 3; i++) {
+      c.text(F14, labels[i], columns[i], y + 20, app.colors.text2);
+      c.textFit(F19B, values[i], columns[i], y + 43, app.colors.text, widths[i]);
+    }
+    y += 52;
+    if (region_.flag < 0) {
+      c.text(F14, "This place has no flag.", kColumn, y + 16, app.colors.text2);
+      return;
+    }
+    // The colour chips, if there's room for them above the favourite button.
+    if (y + 29 + 26 <= app.bottom() - 2) {
+      int x = kColumn;
+      for (size_t i = 0; i < info_.tinctures.size(); i++) {
+        const int t = info_.tinctures[i];
+        if (t >= int(app.tinctures().size())) continue;
+        const int w = c.width(F14B, app.tinctures()[t].name) + 29;
+        const bool last = i + 1 == info_.tinctures.size();
+        if (x + w > (last ? 316 : 290)) {
+          const std::string more = "+" + std::to_string(info_.tinctures.size() - i);
+          c.round(x, y, c.width(F14B, more) + 14, 25, 12, app.colors.card);
+          c.text(F14B, more, x + 7, y + 17, app.colors.text);
+          break;
+        }
+        c.round(x, y, w, 25, 12, app.colors.card);
+        c.fill(x + 9, y + 7, 11, 11, kGrey500);
+        c.fill(x + 10, y + 8, 9, 9, rgb(app.tinctures()[t].color));
+        c.text(F14B, app.tinctures()[t].name, x + 23, y + 17, app.colors.text);
+        x += w + 4;
+      }
+      y += 29;
+    }
+    const bool favourite = app.store.isFavourite(app.sd.pack(pack_).id, region_.id);
+    const std::string label = favourite ? "Favourite" : "Add favourite";
+    const uint16_t text = favourite ? app.colors.onTint : app.colors.text;
+    c.round(kColumn, y, c.width(F14B, label) + 40, 26, 13, favourite ? app.colors.tint : app.colors.card);
+    drawHeart(app, kColumn + 10, y + 8, favourite, text);
+    c.text(F14B, label, kColumn + 29, y + 18, text);
+  }
+
+  void drawDetails(Canvas& c, int y) {
     // Everything else the phone's page shows, flowed into pages of lines.
     std::vector<std::pair<std::string, bool>> lines;  // text, heading
     auto add = [&](const std::string& heading, const std::string& body) {
       if (body.empty()) return;
       lines.push_back({heading, true});
-      for (const auto& l : c.wrap(F7, body, width)) lines.push_back({l, false});
+      for (const auto& l : c.wrap(F15B, body, kRoom - 6)) lines.push_back({l, false});
     };
     add("Local name", region_.localName);
     std::string aliases;
@@ -610,7 +628,7 @@ class FlagScreen : public Screen {
       std::string status = seen_ ? masteryTitle(masteryOf(record_.state)) : "New";
       add("Your progress", status + " · correct " + std::to_string(seen_ ? record_.correct : 0) + " · missed " +
                                std::to_string(seen_ ? record_.incorrect : 0));
-      if (seen_ && record_.state.lastReviewed >= 0) {
+      if (seen_ && record_.state.lastReviewed >= 0 && app.platform.clockSet()) {
         int64_t days = (record_.state.due - app.platform.now() + kDayMs - 1) / kDayMs;
         add("Next review", days <= 0 ? "Now" : days == 1 ? "Tomorrow" : "In " + std::to_string(int(days)) + " days");
       }
@@ -618,16 +636,18 @@ class FlagScreen : public Screen {
         add("To master it", "Type its name in Type the Name.");
     }
     add("Pack", app.sd.pack(pack_).title);
-    const int perPage = y > 32 ? 5 : 6;
+    const int perPage = std::max(3, (app.bottom() - 6 - (y + 19)) / 19 + 1);
     for (size_t i = perPage - 1; i < lines.size(); i += perPage)
       if (lines[i].second) lines.insert(lines.begin() + i, {"", false});
     pages_ = std::max(1, int(lines.size() + perPage - 1) / perPage);
     page_ = std::min(page_, pages_);
-    int at = (page_ - 1) * perPage;
+    const int at = (page_ - 1) * perPage;
     for (int row = 0; row < perPage && at + row < int(lines.size()); row++) {
       const auto& line = lines[at + row];
-      c.textFit(line.second ? F6B : F7, line.first, x, y + 12 + row * 12, line.second ? app.colors.text2 : app.colors.text, width);
+      c.textFit(line.second ? F14B : F15B, line.first, kColumn, y + 19 + row * 19,
+                line.second ? app.colors.text2 : app.colors.text, kRoom - 4);
     }
+    drawScrollMarks(app, page_ - 1, 1, pages_, 70, app.bottom() - 6);
   }
 
   int pack_;
@@ -645,14 +665,14 @@ class ConfirmScreen : public Screen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    int y = 30;
-    for (const auto& line : c.wrap(F11B, title_, 224)) c.text(F11B, line, 120, y, app.colors.text, Align::Center), y += 18;
-    y += 3;
-    for (const auto& line : c.wrap(F7, body_, 224)) c.text(F7, line, 120, y, app.colors.text2, Align::Center), y += 14;
-    drawHints(app, {{"ok", "yes"}, {"`", "cancel"}});
+    const auto title = c.wrap(F22, title_, 290);
+    int y = 85 - (int(title.size()) - 2) * 13;
+    for (const auto& line : title) c.text(F22, line, 160, y, app.colors.text, Align::Center), y += 26;
+    y += 7;
+    for (const auto& line : c.wrap(F17B, body_, 290)) c.text(F17B, line, 160, y, app.colors.text2, Align::Center), y += 22;
   }
 
-  Guide guide() override { return {"Are you sure?", {{"ok", "yes"}, {"`", "cancel"}}}; }
+  std::vector<Hint> hints() override { return {{"ok", "yes, reset"}, {"`", "cancel"}}; }
 
   void key(const KeyEvent& e) override {
     if (e.key == Key::Ok) {

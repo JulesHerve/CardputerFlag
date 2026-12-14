@@ -21,16 +21,26 @@ void releaseMemory() {
 
 }  // namespace
 
-const uint16_t kOr = rgb(0xFFD21E), kOrDeep = rgb(0xF2BF00), kSable = rgb(0x141312), kPaper = rgb(0xF6F5F4),
-               kWhite = rgb(0xFFFFFF), kGrey300 = rgb(0xD6D2CC), kGrey500 = rgb(0xA39E98), kGrey700 = rgb(0x615D59);
+const uint16_t kOr = rgb(0xFFD21A), kOrDeep = rgb(0xD9AC00), kSable = rgb(0x111111), kPaper = rgb(0xF6F6F6),
+               kWhite = rgb(0xFFFFFF), kGrey300 = rgb(0xD5D2C8), kGrey500 = rgb(0x9A9A9A), kGrey700 = rgb(0x4F4F4F);
 
 Palette paletteFor(bool dark) {
-  if (!dark) {
-    return {kPaper, kWhite, kSable, kGrey700, kGrey500, rgb(0xE6E4E1), rgb(0xEFEDEA), kOr, kSable, rgb(0xB42318), kPaper,
-            kSable, kWhite, rgb(0xFFF4C2)};
-  }
-  return {kSable, rgb(0x1F1E1C), kPaper, kGrey500, kGrey700, rgb(0x2E2C2A), rgb(0x2A2826), kOr, kSable, rgb(0xFF6B5E),
-          rgb(0x2A2826), kPaper, kSable, rgb(0x3A3320)};
+  Palette p;
+  p.background = dark ? rgb(0x111111) : rgb(0xF6F6F6);
+  p.card = dark ? rgb(0x1F211F) : rgb(0xFFFFFF);
+  p.text = dark ? rgb(0xF7F7F7) : rgb(0x111111);
+  p.text2 = dark ? rgb(0xBDBDBD) : rgb(0x4F4F4F);
+  p.text3 = dark ? rgb(0x8A8A8A) : rgb(0x6F6F6F);  // placeholders and answers not picked
+  p.separator = dark ? rgb(0x333333) : rgb(0xDCDCDC);
+  p.keyBorder = rgb(0x8A8A8A);
+  p.keyBar = dark ? rgb(0x1A1A1A) : rgb(0xFFFFFF);
+  p.tint = rgb(0xFFD21A);
+  p.onTint = rgb(0x111111);
+  p.danger = dark ? rgb(0xFF6B60) : rgb(0xB3150F);
+  p.specimen = dark ? rgb(0x2A2A2A) : rgb(0xEDEDED);
+  p.ink = dark ? rgb(0xF7F7F7) : rgb(0x111111);
+  p.onInk = dark ? rgb(0x111111) : rgb(0xFFFFFF);
+  return p;
 }
 
 App::App(Platform& p)
@@ -56,7 +66,7 @@ void App::begin() {
   lastKey_ = platform.ticks();
   if (!sd.open()) {
     stack_.push_back(makeMessage(*this, "No flag data",
-                                 sd.error() + ". Copy the \"fh\" folder to the SD card, then restart."));
+                                 sd.error() + ". Copy the \xE2\x80\x9C" "fh\xE2\x80\x9D folder to the SD card, then restart."));
   } else {
     stack_.push_back(makeTab(*this, 0));
   }
@@ -167,43 +177,44 @@ void App::loop() {
   if (dirty_) render();
 }
 
-void App::render() {
-  dirty_ = false;
-  canvas.unclip();
+void App::layOut() {
   Screen& top = *stack_.back();
-  Guide guide;
-  if (store.settings.keyGuide) guide = top.guide();
-  guiding_ = !guide.keys.empty();
-  if (guiding_) {
-    // The guide is drawn and sent first, in the same picture: there's no memory for a second.
-    std::string content = std::string(guide.title) + std::to_string(top.tab()) + (store.settings.dark ? "d" : "l");
-    for (const Hint& h : guide.keys) content += std::string("|") + h.key + " " + h.label;
-    if (content != shownGuide_) {
-      drawKeyGuide(*this, guide, top.tab());
-      platform.presentGuide(canvas);
-      shownGuide_ = content;
-    }
-  } else {
-    shownGuide_.clear();
-  }
-  top.draw(canvas);
-  canvas.unclip();
-  if (!toast_.empty()) {
-    std::vector<std::string> lines = canvas.wrap(F7B, toast_, kWidth - 24);
-    int h = int(lines.size()) * 13 + 6, y = kHeight - 20 - h;
-    int w = 0;
-    for (const auto& l : lines) w = std::max(w, canvas.width(F7B, l));
-    canvas.round((kWidth - w) / 2 - 8, y, w + 16, h, 6, colors.ink);
-    for (size_t i = 0; i < lines.size(); i++)
-      canvas.text(F7B, lines[i], kWidth / 2, y + 13 + int(i) * 13, colors.onInk, Align::Center);
-  }
-  platform.present(canvas, !guiding_);
+  hints_ = store.settings.keyHints ? top.hints() : std::vector<Hint>();
+  bottom_ = keyBarTop(*this, hints_);
 }
 
-void App::toggleSmallScreen() {
-  store.settings.keyGuide = !store.settings.keyGuide;
-  store.saveSettings();
-  redraw();
+void App::drawStrip(int top, bool messages) {
+  canvas.setBand(top);
+  stack_.back()->draw(canvas);
+  canvas.unclip();
+  drawKeyBar(*this, hints_);
+  if (messages && !toast_.empty()) {
+    std::vector<std::string> lines = canvas.wrap(F15B, toast_, kWidth - 40);
+    int h = int(lines.size()) * 19 + 10, y = bottom_ - 6 - h;
+    int w = 0;
+    for (const auto& l : lines) w = std::max(w, canvas.width(F15B, l));
+    canvas.round((kWidth - w) / 2 - 12, y, w + 24, h, 9, colors.ink);
+    for (size_t i = 0; i < lines.size(); i++)
+      canvas.text(F15B, lines[i], kWidth / 2, y + 19 + int(i) * 19, colors.onInk, Align::Center);
+  }
+}
+
+void App::render() {
+  dirty_ = false;
+  layOut();
+  for (int top = 0; top < kHeight; top += kBand) {
+    drawStrip(top, true);
+    platform.present(canvas.data(), top, canvas.bandRows());
+  }
+}
+
+void App::capture(const std::function<void(const uint16_t*, int, int)>& sink, bool fromBottom) {
+  layOut();
+  for (int i = 0; i * kBand < kHeight; i++) {
+    int top = (fromBottom ? (kHeight - 1) / kBand - i : i) * kBand;
+    drawStrip(top, false);
+    sink(canvas.data(), top, canvas.bandRows());
+  }
 }
 
 void App::show() {
@@ -239,7 +250,7 @@ const FlagInfo& App::flag(int index) {
   return infos_.front().second;
 }
 
-constexpr size_t kImageCache = 20 * 1024;  // decoded pictures kept for redrawing
+constexpr size_t kImageCache = 32 * 1024;  // decoded pictures kept for redrawing
 
 const std::vector<uint8_t>& App::pixels(int index, ImageSize size) {
   for (auto it = images_.begin(); it != images_.end(); ++it) {
@@ -275,12 +286,12 @@ const std::vector<uint8_t>& App::pixels(int index, ImageSize size) {
   return images_.front().bytes;
 }
 
-App::Area App::drawFlag(int index, int x, int y, int w, int h, bool mat) {
+App::Area App::drawFlag(int index, int x, int y, int w, int h, int border, uint16_t borderColor) {
   if (index < 0 || index >= sd.flagCount()) return {x, y, 0, 0};
   const FlagInfo info = flag(index);
   if (!info.w[kLarge]) return {x, y, 0, 0};
-  bool frame = mat && !info.shaped && w >= 20;
-  int bw = w - (frame ? 2 : 0), bh = h - (frame ? 2 : 0);
+  if (info.shaped) border = 0;
+  int bw = w - 2 * border, bh = h - 2 * border;
   // The stored size to start from: the smallest that is at least as big as what's drawn.
   int size = kLarge;
   for (int s = kTiny; s > kLarge; s--) {
@@ -290,52 +301,56 @@ App::Area App::drawFlag(int index, int x, int y, int w, int h, bool mat) {
     }
   }
   int sw = info.w[size], sh = info.h[size];
-  float scale = std::min({float(bw) / sw, float(bh) / sh, 1.0f});
+  float scale = std::min(float(bw) / sw, float(bh) / sh);
   int dw = std::max(1, int(sw * scale + 0.5f)), dh = std::max(1, int(sh * scale + 0.5f));
   int dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
+  // Outside this strip: nothing to read from the card.
+  if (!canvas.visible(dy - border, dh + 2 * border)) return {dx, dy, dw, dh};
   const std::vector<uint8_t>& bytes = pixels(index, ImageSize(size));
   if (bytes.empty()) return {x, y, 0, 0};
-  if (frame) canvas.fill(dx - 1, dy - 1, dw + 2, dh + 2, kWhite);
+  if (border) canvas.fill(dx - border, dy - border, dw + 2 * border, dh + 2 * border, borderColor);
   canvas.image(bytes.data(), sw, sh, dx, dy, dw, dh, info.shaped);
   return {dx, dy, dw, dh};
 }
 
 void App::sharePicture(const std::string& name) {
-  // A 24-bit BMP of the screen at twice its size, so it opens anywhere. Written a row at a
-  // time: the whole picture doesn't fit in memory.
-  const int w = kWidth * 2, h = kHeight * 2, row = w * 3;
+  // A 24-bit BMP of the screen. A BMP runs from the bottom row up, so the strips are drawn
+  // lowest first and each is written as it comes: the whole picture doesn't fit in memory.
+  const int row = kWidth * 3;
   std::string header(54, '\0');
   auto put = [&](int at, uint32_t v, int bytes) {
     for (int i = 0; i < bytes; i++) header[at + i] = char((v >> (8 * i)) & 0xFF);
   };
   header[0] = 'B';
   header[1] = 'M';
-  put(2, uint32_t(54 + row * h), 4);
+  put(2, uint32_t(54 + row * kHeight), 4);
   put(10, 54, 4);
   put(14, 40, 4);
-  put(18, w, 4);
-  put(22, h, 4);
+  put(18, kWidth, 4);
+  put(22, kHeight, 4);
   put(26, 1, 2);
   put(28, 24, 2);
-  // Without any toast over it.
-  toast_.clear();
-  render();
   const std::string path = "share/" + name + ".bmp";
   bool saved = platform.sdWrite(path, header);
-  std::string rows;
-  rows.reserve(row * 8);
-  for (int y = 0; y < h && saved; y++) {
-    for (int x = 0; x < w; x++) {
-      uint16_t c = canvas.data()[((h - 1 - y) / 2) * kWidth + x / 2];
-      rows += char((c & 31) * 255 / 31);
-      rows += char(((c >> 5) & 63) * 255 / 63);
-      rows += char((c >> 11) * 255 / 31);
-    }
-    if (rows.size() >= size_t(row) * 8 || y == h - 1) {
-      saved = platform.sdWrite(path, rows, true);
-      rows.clear();
-    }
-  }
+  toast_.clear();
+  capture(
+      [&](const uint16_t* pixels, int, int count) {
+        std::string rows;
+        rows.reserve(row * 8);
+        for (int y = count - 1; y >= 0 && saved; y--) {
+          for (int x = 0; x < kWidth; x++) {
+            uint16_t c = pixels[y * kWidth + x];
+            rows += char((c & 31) * 255 / 31);
+            rows += char(((c >> 5) & 63) * 255 / 63);
+            rows += char((c >> 11) * 255 / 31);
+          }
+          if (rows.size() >= size_t(row) * 8 || y == 0) {
+            saved = platform.sdWrite(path, rows, true);
+            rows.clear();
+          }
+        }
+      },
+      true);
   toast(saved ? "Saved to /fh/share/" + name + ".bmp" : "Couldn't write to the SD card");
 }
 

@@ -37,6 +37,16 @@ Region placeOf(App& app, const Round& round, int i) {
 
 uint64_t seed(App& app) { return uint64_t(app.platform.now()) * 0x9E3779B97F4A7C15ULL + app.platform.ticks(); }
 
+/** Close marks on the left, where you are in the middle, and the progress bar. */
+void drawRoundHeader(App& app, const std::string& middle, float progress, uint16_t color) {
+  Canvas& c = app.canvas;
+  drawCross(app, 10, 12, app.colors.text2);
+  drawBacktick(app, 25, 13, app.colors.text2);
+  c.text(F19B, middle, 160, 22, color, Align::Center);
+  c.fill(6, 32, 308, 3, app.colors.separator);
+  if (progress > 0) c.fill(6, 32, std::max(3, int(308 * progress)), 3, app.colors.tint);
+}
+
 void startRound(App& app, Round round, QuizConfig config, bool replace);
 Round packRound(App& app, int pack);
 
@@ -46,7 +56,7 @@ class ResultsScreen : public ListScreen {
  public:
   struct Row {
     int flag, pack;
-    std::string name, note;
+    std::string name;
     int correct;  // 1 right, 0 wrong
     int region;   // index in its pack, for opening the page
   };
@@ -60,44 +70,39 @@ class ResultsScreen : public ListScreen {
     c.clear(app.colors.background);
     drawTitle(app, title_);
     const char* labels[] = {"Score", "Accuracy", "Best run"};
-    const std::string values[] = {std::to_string(correct_) + " / " + std::to_string(total_),
+    const std::string values[] = {std::to_string(correct_) + "/" + std::to_string(total_),
                                   std::to_string(total_ ? int(jsRound(100.0 * correct_ / total_)) : 0) + "%",
                                   std::to_string(best_)};
     for (int i = 0; i < 3; i++) {
-      int x = 6 + i * 77;
-      c.card(x, 19, 74, 30, 5, app.colors.card, app.colors.separator);
-      c.text(F11B, values[i], x + 37, 33, app.colors.text, Align::Center);
-      c.text(F6, labels[i], x + 37, 45, app.colors.text2, Align::Center);
+      const int x = 6 + i * 104;
+      c.card(x, 42, 100, 62, 9, app.colors.card, app.colors.separator, 2);
+      c.text(F26, values[i], x + 50, 74, app.colors.text, Align::Center);
+      c.text(F14, labels[i], x + 50, 93, app.colors.text2, Align::Center);
     }
-    // The daily challenge's nichest answer takes the place of the list's heading.
-    std::string heading = !nichest_.empty() ? "Nichest: " + nichest_ : rows_.empty() ? "" : "Review these";
-    int y = 62;
-    if (!heading.empty()) c.textFit(F6B, heading, 8, y, app.colors.text2, 224);
+    // The nichest right answer takes the place of the list's heading.
+    const std::string heading = !nichest_.empty() ? "Nichest: " + nichest_ : rows_.empty() ? "" : "Review these";
+    if (!heading.empty()) c.textFit(F15B, heading, 12, 126, app.colors.text2, 296);
     if (rows_.empty()) {
-      c.text(F9B, "Not a single mistake.", 120, 92, app.colors.text, Align::Center);
-    } else {
-      const int visible = (116 - y) / 17, count = int(rows_.size());
-      first_ = scrollFor(selected_, first_, visible, count);
-      for (int row = 0; row < visible && first_ + row < count; row++) {
-        const Row& r = rows_[first_ + row];
-        int top = y + 3 + row * 17;
-        bool on = first_ + row == selected_;
-        if (on) c.round(6, top, 228, 16, 4, app.colors.tint);
-        uint16_t text = on ? app.colors.onTint : app.colors.text;
-        app.drawFlag(r.flag, 9, top + 2, 19, 12);
-        int w = c.textFit(F7B, r.name, 32, top + 12, text, pack_ < 0 ? 110 : 184);
-        if (!r.note.empty()) c.textFit(F6, r.note, 38 + w, top + 12, on ? app.colors.onTint : app.colors.text2, 176 - w);
-        if (r.correct) drawTick(app, 222, top + 5, text);
-        else drawCross(app, 222, top + 5, on ? app.colors.onTint : app.colors.danger);
-      }
-      drawScrollMarks(app, first_, visible, count, y + 3, 115);
+      c.text(F19B, "Not a single mistake.", 160, 164, app.colors.text, Align::Center);
+      return;
     }
-    drawHints(app, {{"A", "play again"}, {"ok", "flag page"}, {"`", "done"}});
+    const int visible = std::max(1, (app.bottom() - 135 + 1) / 37), count = int(rows_.size());
+    first_ = scrollFor(selected_, first_, visible, count);
+    for (int row = 0; row < visible && first_ + row < count; row++) {
+      const Row& r = rows_[first_ + row];
+      const int y = 135 + row * 37;
+      const bool on = first_ + row == selected_;
+      drawRow(app, y, 36, on);
+      const uint16_t text = on ? app.colors.onTint : app.colors.text;
+      app.drawFlag(r.flag, 12, y + 5, 36, 26);
+      c.textFit(F19B, r.name, 54, y + 25, text, 236);
+      if (r.correct) drawTick(app, 295, y + 14, text);
+      else drawCross(app, 296, y + 14, on ? app.colors.onTint : app.colors.danger);
+    }
+    drawScrollMarks(app, first_, visible, count, 137, app.bottom() - 4);
   }
 
-  Guide guide() override {
-    return {"Results", {{"; .", "choose"}, {"ok", "flag"}, {"A", "again"}, {"`", "done"}}};
-  }
+  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "flag"}, {"A", "again"}, {"`", "done"}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(rows_.size()))) return;
@@ -126,7 +131,7 @@ class QuizScreen : public Screen {
         quiz_(std::move(round_.regions), round_.ignored, config,
               round_.pack >= 0 ? app.store.states(round_.packID) : std::map<std::string, ReviewState>(), app.platform.now(),
               seed(app)),
-        map_(app, 0, 17, kWidth, 101) {
+        map_(app, 0, kMapTop, kWidth, (app.store.settings.keyHints ? 185 : kHeight) - kMapTop) {
     if (config.mode == Mode::FindOnMap) mapped_ = map_.load(round_.pack);
     nextQuestion();
   }
@@ -180,26 +185,23 @@ class QuizScreen : public Screen {
     }
   }
 
-  Guide guide() override {
+  std::vector<Hint> hints() override {
     if (finished_ || !quiz_.current()) return {};
     const Mode mode = quiz_.config().mode;
     if (quiz_.outcome.kind != OutcomeKind::None) {
       if (mode == Mode::FindOnMap)
-        return {"Answered", {{"ok", "next"}, {"F", "favourite"}, {"; . , /", "move"}, {"+ -", "zoom"}, {"`", "close"}}};
-      return {"Answered", {{"ok", "next"}, {"F", "favourite"}, {"`", "close"}}};
+        return {{"ok", "next"}, {"F", "favourite"}, {"; . , /", "move"}, {"+ -", "zoom"}, {"`", "close"}};
+      return {{"ok", "next"}, {"F", "favourite"}, {"`", "close"}};
     }
     switch (mode) {
       case Mode::TypeName:
-        return {"Type the name",
-                {{"a-z", "type"}, {"ok", "check"}, {"tab", hints_ < 2 ? "hint" : "give up"}, {"del", "erase"}, {"`", "close"}}};
+        return {{"a-z", "type"}, {"ok", "check"}, {"tab", hints_ < 2 ? "hint" : "give up"}, {"del", "erase"}, {"`", "close"}};
       case Mode::Hunt:
-        return {"Flag Hunt",
-                {{"a-z", "type"}, {"ok", "guess"}, {"tab", "complete"}, {"; .", "choose"}, {"del", "erase"}, {"`", "close"}}};
+        return {{"a-z", "type"}, {"ok", "guess"}, {"tab", "complete"}, {"; .", "choose"}, {"del", "erase"}, {"`", "close"}};
       case Mode::FindOnMap:
-        return {"Find on the map",
-                {{"; . , /", "move"}, {"ok", "pick"}, {"+ -", "zoom"}, {"0", "reset"}, {"`", "close"}}};
+        return {{"; . , /", "move"}, {"ok", "pick"}, {"+ -", "zoom"}, {"0", "reset"}, {"`", "close"}};
       default:
-        return {"Quiz", {{"1-4", "answer"}, {"`", "close"}}};
+        return {{"1-4", "answer"}, {"`", "close"}};
     }
   }
 
@@ -316,7 +318,7 @@ class QuizScreen : public Screen {
     rows.reserve(config.isDaily ? quiz_.log.size() : quiz_.mistakes().size());
     auto add = [&](int i, bool right) {
       int pack = round_.packOf[i];
-      rows.push_back({flagOf(round_, i), pack, nameOf(i), round_.pack < 0 ? app.sd.pack(pack).title : "", right, round_.at[i]});
+      rows.push_back({flagOf(round_, i), pack, nameOf(i), right, round_.at[i]});
     };
     if (config.isDaily) {
       for (const auto& entry : quiz_.log)
@@ -330,7 +332,6 @@ class QuizScreen : public Screen {
   }
 
   void drawHeader(Canvas& c) {
-    drawClose(app);
     const QuizConfig& config = quiz_.config();
     std::string middle;
     if (config.isSprint) {
@@ -340,16 +341,13 @@ class QuizScreen : public Screen {
       middle = std::to_string(quiz_.index + 1) + " / " + std::to_string(quiz_.questions.size());
     }
     if (config.mode == Mode::Hunt) middle = "Hunt " + middle;
-    c.text(F9B, middle, 120, 12, config.isSprint && secondsShown_ <= 10 ? app.colors.danger : app.colors.text, Align::Center);
-    std::string right = config.mode == Mode::Hunt ? std::to_string(quiz_.huntTilesShown()) + "/6 tiles"
-                                                  : std::to_string(quiz_.correctCount()) + " · streak " +
-                                                        std::to_string(quiz_.streak);
-    int w = c.text(F7, right, 235, 12, app.colors.text2, Align::Right);
-    if (config.mode != Mode::Hunt) drawTick(app, 235 - w - 9, 6, app.colors.text2);
-    if (config.mode != Mode::Hunt) {
-      c.round(7, 15, 226, 2, 1, app.colors.fill);
-      if (quiz_.progress() > 0) c.round(7, 15, std::max(2, int(226 * quiz_.progress())), 2, 1, app.colors.tint);
-    }
+    drawRoundHeader(app, middle, float(quiz_.progress()),
+                    config.isSprint && secondsShown_ <= 10 ? app.colors.danger : app.colors.text);
+    const std::string right = config.mode == Mode::Hunt ? std::to_string(quiz_.huntTilesShown()) + "/6 tiles"
+                                                        : std::to_string(quiz_.correctCount()) + " · streak " +
+                                                              std::to_string(quiz_.streak);
+    const int w = c.text(F15, right, 308, 21, app.colors.text2, Align::Right);
+    if (config.mode != Mode::Hunt) drawTick(app, 308 - w - 14, 12, app.colors.text2);
   }
 
   /** "Correct! Peru" or "Not quite. The answer was Peru." */
@@ -380,89 +378,136 @@ class QuizScreen : public Screen {
   }
 
   void drawNameTheFlag(Canvas& c, const Question& q) {
-    bool done = quiz_.outcome.kind != OutcomeKind::None;
-    drawFieldCard(app, flagOf(round_, q.answer), 7, 21, 107, 93, 93, 62);
-    c.textFit(F9B, done ? verdictTitle() : "Which flag is this?", 119, 29, app.colors.text, 119);
+    const bool done = quiz_.outcome.kind != OutcomeKind::None;
+    drawFieldCard(app, flagOf(round_, q.answer), 6, 48, 136, 150, 120, 82);
+    c.textFit(F17B, done ? verdictTitle() : "Which flag is this?", 150, 61,
+              done && !quiz_.outcome.correct() ? app.colors.danger : app.colors.text, 164);
     for (size_t i = 0; i < q.options.size(); i++) {
-      int y = 32 + int(i) * 21, choice = q.options[i];
+      const int y = 67 + int(i) * 34, choice = q.options[i];
+      const bool right = done && choice == q.answer, wrong = done && !right && choice == quiz_.outcome.given;
       uint16_t fill = app.colors.card, text = app.colors.text, border = app.colors.separator;
-      if (done && choice == q.answer) fill = border = app.colors.tint, text = app.colors.onTint;
-      else if (done && choice == quiz_.outcome.given) fill = border = app.colors.ink, text = app.colors.onInk;
+      if (right) fill = border = app.colors.tint, text = app.colors.onTint;
+      else if (wrong) fill = border = app.colors.ink, text = app.colors.onInk;
       else if (done) text = app.colors.text3;
-      c.card(119, y, 119, 20, 5, fill, border);
-      c.text(F7, std::to_string(i + 1), 123, y + 14, text);
-      drawName(c, nameOf(choice), 133, y, 102, text);
+      c.card(150, y, 164, 31, 8, fill, border);
+      c.text(F14B, std::to_string(i + 1), 158, y + 20, text);
+      drawName(c, nameOf(choice), 174, y, right || wrong ? 118 : 134, text);
+      if (right) drawTick(app, 296, y + 11, text);
+      if (wrong) drawCross(app, 297, y + 11, text);
     }
-    drawAnswerHints(done);
   }
 
   /** A name on one line, or two smaller ones if it's long. */
   void drawName(Canvas& c, const std::string& name, int x, int y, int width, uint16_t color) {
-    if (c.width(F9B, name) <= width) {
-      c.text(F9B, name, x, y + 15, color);
+    if (c.width(F15B, name) <= width) {
+      c.text(F15B, name, x, y + 21, color);
       return;
     }
-    auto lines = c.wrap(F6, name, width);
-    if (lines.size() == 1) c.text(F6, lines[0], x, y + 14, color);
+    const auto lines = c.wrap(F13, name, width);
+    if (lines.size() == 1) c.text(F13, lines[0], x, y + 20, color);
     else {
-      c.textFit(F6, lines[0], x, y + 9, color, width);
-      c.textFit(F6, lines[1], x, y + 18, color, width);
+      c.textFit(F13, lines[0], x, y + 13, color, width);
+      c.textFit(F13, lines[1], x, y + 27, color, width);
     }
+  }
+
+  /** A long verdict breaks before "The answer was" rather than wherever it runs out of room. */
+  std::vector<std::string> sentences(Canvas& c, const std::string& text, int width) {
+    const size_t at = text.find(" The answer");
+    if (at != std::string::npos && c.width(F15B, text) > width) {
+      const std::string first = text.substr(0, at), second = text.substr(at + 1);
+      if (c.width(F15B, first) <= width && c.width(F15B, second) <= width) return {first, second};
+    }
+    return c.wrap(F15B, text, width);
   }
 
   void drawPickTheFlag(Canvas& c, const Question& q) {
-    bool done = quiz_.outcome.kind != OutcomeKind::None;
-    std::string ask = done ? verdictLine(q.answer)
-                           : "Which flag belongs to " + nameOf(q.answer) + "?";
-    if (c.width(F9B, ask) <= 234) {
-      c.text(F9B, ask, 120, 30, app.colors.text, Align::Center);
+    const bool done = quiz_.outcome.kind != OutcomeKind::None;
+    const std::string ask = done ? verdictLine(q.answer) : "Which flag belongs to " + nameOf(q.answer) + "?";
+    if (c.width(F19B, ask) <= 306) {
+      c.text(F19B, ask, 160, 59, app.colors.text, Align::Center);
     } else {
-      auto lines = c.wrap(F6, ask, 234);
-      for (size_t i = 0; i < lines.size() && i < 2; i++) c.textFit(F6, lines[i], 120, 25 + int(i) * 10, app.colors.text, 234, Align::Center);
+      const auto lines = sentences(c, ask, 306);
+      for (size_t i = 0; i < lines.size() && i < 2; i++)
+        c.textFit(F15B, lines[i], 160, 52 + int(i) * 17, app.colors.text, 306, Align::Center);
     }
     for (size_t i = 0; i < q.options.size(); i++) {
-      int x = 7 + int(i % 2) * 115, y = 37 + int(i / 2) * 41, choice = q.options[i];
-      uint16_t fill = app.colors.card, text = app.colors.text2, border = app.colors.separator;
-      if (done && choice == q.answer) fill = border = app.colors.tint, text = app.colors.onTint;
-      else if (done && choice == quiz_.outcome.given) fill = border = app.colors.ink, text = app.colors.onInk;
-      c.card(x, y, 111, 39, 5, fill, border);
-      c.text(F9B, std::to_string(i + 1), x + 7, y + 25, text);
-      app.drawFlag(flagOf(round_, choice), x + 22, y + 3, 80, 33);
+      const int x = 6 + int(i % 2) * 157, choice = q.options[i];
+      // Answered, the tiles move down to make room for two lines of verdict.
+      const int y = done ? 79 + int(i / 2) * 67 : 73 + int(i / 2) * 69, high = done ? 61 : 65;
+      const bool right = done && choice == q.answer, wrong = done && !right && choice == quiz_.outcome.given;
+      uint16_t fill = app.colors.card, text = app.colors.text, border = app.colors.separator;
+      if (right) fill = app.colors.tint, text = app.colors.onTint;
+      else if (wrong) fill = app.colors.ink, text = app.colors.onInk;
+      c.card(x, y, 151, high, 9, fill, border, 2);
+      const std::string number = std::to_string(i + 1);
+      const int middle = y + high / 2;
+      const int w = c.text(F15B, number, x + 12, middle + 6, text);
+      if (right) drawTick(app, x + 16 + w, middle - 4, text);
+      if (wrong) drawCross(app, x + 16 + w, middle - 4, text);
+      app.drawFlag(flagOf(round_, choice), x + 52, y + (high - 53) / 2, 90, 53, 1, app.colors.separator);
     }
-    drawAnswerHints(done);
   }
 
-  void drawAnswerHints(bool done) {
-    if (done) drawHints(app, {{"F", "favourite"}, {"ok", "next"}});
-    else drawHints(app, {{"1-4", "answer"}, {"`", "close"}});
-  }
-
-  void drawVerdict(Canvas& c, int x, int y, int width, int answer) {
-    c.text(F11B, verdictTitle(), x, y, quiz_.outcome.correct() ? app.colors.text : app.colors.danger);
-    int line = y + 16;
-    for (const auto& l : c.wrap(F7, verdictDetail(answer), width)) {
-      if (line > 99) break;
-      c.text(F7, l, x, line, app.colors.text);
-      line += 13;
+  /** The verdict beside the flag: the answer in large text, and the favourite button. */
+  void drawVerdict(Canvas& c, int y, int answer) {
+    constexpr int x = 154, width = 162;
+    c.text(F26, verdictTitle(), x, y, quiz_.outcome.correct() ? app.colors.text : app.colors.danger);
+    std::string lead, big = nameOf(answer) + ".";
+    if (quiz_.outcome.kind == OutcomeKind::Correct) {
+      const std::string local = placeOf(app, round_, answer).localName;
+      big = nameOf(answer);
+      if (!local.empty()) big += " (" + local + ")";
+    } else if (quiz_.outcome.kind == OutcomeKind::Close) {
+      lead = "It's spelled";
+      big = quiz_.outcome.spelling + ".";
+    } else if (quiz_.outcome.given >= 0) {
+      lead = "That's " + nameOf(quiz_.outcome.given) + ". The answer was";
+    } else {
+      lead = "The answer was";
     }
-    bool favourite = app.store.isFavourite(app.sd.pack(round_.packOf[answer]).id, placeOf(app, round_, answer).id);
-    drawHeart(app, x, 106, favourite, favourite ? app.colors.danger : app.colors.text2);
-    c.text(F7B, favourite ? "Favourite" : "F Favourite", x + 10, 113, app.colors.text2);
+    int line = y + 24;
+    for (const auto& l : c.wrap(F15, lead, width)) {
+      c.text(F15, l, x, line, app.colors.text);
+      line += 18;
+    }
+    const bool large = c.wrap(F22, big, width).size() <= 2;
+    const Font& font = large ? F22 : F17B;
+    line += large ? 6 : 2;
+    int drawn = 0;
+    for (const auto& l : c.wrap(font, big, width)) {
+      if (drawn++ == 3 || line > app.bottom() - 36) break;
+      c.textFit(font, l, x, line, app.colors.text, width);
+      line += font.cap + 9;
+    }
+    const bool favourite = app.store.isFavourite(app.sd.pack(round_.packOf[answer]).id, placeOf(app, round_, answer).id);
+    const std::string label = favourite ? "Favourite" : "F Favourite";
+    const uint16_t text = favourite ? app.colors.onTint : app.colors.text;
+    const int top = std::min(std::max(152, line - 8), app.bottom() - 29);
+    c.round(x, top, c.width(F15B, label) + 44, 28, 14, favourite ? app.colors.tint : app.colors.card);
+    drawHeart(app, x + 11, top + 9, favourite, text);
+    c.text(F15B, label, x + 30, top + 19, text);
   }
 
   void drawTypeName(Canvas& c, const Question& q) {
-    bool done = quiz_.outcome.kind != OutcomeKind::None;
-    drawFieldCard(app, flagOf(round_, q.answer), 7, 21, 107, 93, 93, 62);
+    const bool done = quiz_.outcome.kind != OutcomeKind::None;
     if (done) {
-      drawVerdict(c, 121, 33, 112, q.answer);
-      drawHints(app, {{"F", "favourite"}, {"ok", "next"}});
+      drawFieldCard(app, flagOf(round_, q.answer), 6, 48, 140, 150, 124, 82);
+      drawVerdict(c, 89, q.answer);
       return;
     }
-    c.textFit(F9B, "Which flag is this?", 119, 31, app.colors.text, 119);
-    drawField(app, field_.text, "Type the name…", 119, 37, 118, 23);
-    int y = 74;
-    for (const auto& l : c.wrap(F7B, hint_, 117)) c.text(F7B, l, 119, y, app.colors.text2), y += 13;
-    drawHints(app, {{"tab", hints_ < 2 ? "hint" : "give up"}, {"ok", "check"}, {"`", "close"}});
+    drawFieldCard(app, flagOf(round_, q.answer), 6, 41, 150, 140, 134, 88);
+    // A hint needs the room under the box, so the question moves up for it.
+    const int lift = hint_.empty() ? 0 : 24;
+    c.text(F22, "Which flag", 164, 82 - lift, app.colors.text);
+    c.text(F22, "is this?", 164, 105 - lift, app.colors.text);
+    drawField(app, field_.text, "Type the name…", 164, 120 - lift, 150, 38);
+    int y = 176 - lift;
+    for (const auto& l : c.wrap(F14B, hint_, 150)) {
+      if (y > app.bottom() - 4) break;
+      c.textFit(F14B, l, 164, y, app.colors.text2, 150);
+      y += 17;
+    }
   }
 
   void keyTypeName(const KeyEvent& e) {
@@ -482,39 +527,46 @@ class QuizScreen : public Screen {
   }
 
   void drawHunt(Canvas& c, const Question& q) {
-    bool done = quiz_.outcome.kind != OutcomeKind::None;
-    int flag = flagOf(round_, q.answer);
+    const bool done = quiz_.outcome.kind != OutcomeKind::None;
+    const int flag = flagOf(round_, q.answer);
     const FlagInfo info = app.flag(flag);
-    int w = info.w[kLarge], h = info.h[kLarge], left = 7 + (104 - w) / 2, top = 28 + (70 - h) / 2;
-    const std::vector<uint8_t>& bytes = app.pixels(flag, kLarge);
-    if (!bytes.empty()) {
-      c.fill(left - 1, top - 1, w + 2, h + 2, info.shaped ? app.colors.fill : kWhite);
-      c.imagePart(bytes.data(), w, 0, 0, left, top, w, h, info.shaped);
+    // The box the flag is fitted into: lower down once it's all shown.
+    const int boxX = done ? 9 : 6, boxY = done ? 75 : 47, boxW = done ? 134 : 140, boxH = done ? 97 : 90;
+    const float scale = info.w[kLarge] ? std::min(float(boxW) / info.w[kLarge], float(boxH) / info.h[kLarge]) : 0;
+    const int w = int(info.w[kLarge] * scale + 0.5f), h = int(info.h[kLarge] * scale + 0.5f);
+    const int left = boxX + (boxW - w) / 2, top = boxY + (boxH - h) / 2;
+    if (w > 0 && c.visible(top - 1, h + 2)) {
+      const std::vector<uint8_t>& bytes = app.pixels(flag, kLarge);
+      if (!bytes.empty()) {
+        c.fill(left - 1, top - 1, w + 2, h + 2, app.colors.separator);
+        c.fill(left, top, w, h, info.shaped ? app.colors.specimen : kWhite);
+        c.image(bytes.data(), info.w[kLarge], info.h[kLarge], left, top, w, h, info.shaped);
+      }
     }
     for (int k = quiz_.huntTilesShown(); k < kHuntTiles; k++) {
-      int tile = q.tileOrder[k], col = tile % 3, row = tile / 3;
-      int x0 = left + col * w / 3, x1 = left + (col + 1) * w / 3, y0 = top + row * h / 2, y1 = top + (row + 1) * h / 2;
+      const int tile = q.tileOrder[k], col = tile % 3, row = tile / 3;
+      const int x0 = left + col * w / 3, x1 = left + (col + 1) * w / 3, y0 = top + row * h / 2, y1 = top + (row + 1) * h / 2;
       c.fill(x0, y0, x1 - x0, y1 - y0, kSable);
-      c.text(F11B, std::to_string(k + 1), (x0 + x1) / 2, (y0 + y1) / 2 + 5, kOr, Align::Center);
+      c.text(F19B, std::to_string(k + 1), (x0 + x1) / 2, (y0 + y1) / 2 + 7, kOr, Align::Center);
     }
     if (done) {
-      drawVerdict(c, 118, 33, 116, q.answer);
-      drawHints(app, {{"F", "favourite"}, {"ok", "next"}});
+      drawVerdict(c, 80, q.answer);
       return;
     }
     if (!quiz_.guesses.empty()) {
-      c.textFit(F6, "Not " + quiz_.guesses.back(), 59, 106, app.colors.danger, 110, Align::Center);
-      c.text(F6, "Guess " + std::to_string(quiz_.guesses.size() + 1) + " of 6", 59, 116, app.colors.danger, Align::Center);
+      c.textFit(F15B, "Not " + quiz_.guesses.back(), 76, 154, app.colors.danger, 140, Align::Center);
+      c.text(F15B, "Guess " + std::to_string(quiz_.guesses.size() + 1) + " of 6", 76, 172, app.colors.danger, Align::Center);
     }
-    c.text(F9B, "Name this flag", 118, 29, app.colors.text);
-    drawField(app, field_.text, "Type a name…", 118, 34, 116, 22);
+    // With more than one suggestion everything closes up to fit three.
+    const bool tight = suggestions_.size() > 1;
+    c.text(F19B, "Name this flag", 154, tight ? 61 : 77, app.colors.text);
+    drawField(app, field_.text, "Type a name…", 154, tight ? 69 : 86, 160, tight ? 33 : 38);
     for (size_t i = 0; i < suggestions_.size() && i < 3; i++) {
-      int y = 59 + int(i) * 19;
-      bool on = int(i) == selected_;
-      c.card(118, y, 116, 17, 5, on ? app.colors.tint : app.colors.card, on ? app.colors.tint : app.colors.separator);
-      c.textFit(F9B, suggestions_[i], 124, y + 12, on ? app.colors.onTint : app.colors.text, 106);
+      const int y = tight ? 106 + int(i) * 26 : 129, high = tight ? 24 : 32;
+      const bool on = int(i) == selected_;
+      c.round(154, y, 160, high, 8, on ? app.colors.tint : app.colors.card);
+      c.textFit(F17B, suggestions_[i], 162, y + (high + F17B.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, 146);
     }
-    drawHints(app, {{"a-z", "type"}, {"tab", "complete"}, {"ok", "guess"}});
   }
 
   void keyHunt(const KeyEvent& e) {
@@ -542,7 +594,9 @@ class QuizScreen : public Screen {
   }
 
   void drawMap(Canvas& c, const Question& q) {
-    bool done = quiz_.outcome.kind != OutcomeKind::None;
+    const bool done = quiz_.outcome.kind != OutcomeKind::None;
+    const int height = app.bottom() - kMapTop;
+    map_.setView(kMapTop, height);
     std::vector<uint16_t> fill(quiz_.regions().size(), app.store.settings.dark ? kGrey700 : kWhite);
     if (done) {
       fill[q.answer] = kOr;
@@ -550,26 +604,25 @@ class QuizScreen : public Screen {
     }
     if (mapped_) map_.draw(fill);
     // The flag in the corner, over the map.
-    c.round(3, 20, 48, 33, 4, app.colors.card);
-    app.drawFlag(flagOf(round_, q.answer), 6, 22, 42, 29);
+    c.card(5, 38, 60, 45, 6, app.colors.card, app.colors.separator);
+    app.drawFlag(flagOf(round_, q.answer), 11, 44, 48, 33);
     if (done) {
-      auto lines = c.wrap(F7B, verdictLine(q.answer), 226);
-      int rows = std::min(2, int(lines.size())), top = 117 - 3 - rows * 13;
-      c.round(3, top, 234, rows * 13 + 3, 5, app.colors.card);
-      for (int i = 0; i < rows; i++) c.textFit(F7B, lines[i], 120, top + 12 + i * 13, app.colors.text, 226, Align::Center);
-      drawHints(app, {{"F", "favourite"}, {"ok", "next"}});
-    } else {
-      // The crosshair that ok picks with.
-      int cx = 120, cy = 17 + 101 / 2;
-      c.fill(cx - 6, cy, 13, 1, kSable);
-      c.fill(cx, cy - 6, 1, 13, kSable);
-      c.fill(cx - 1, cy - 1, 3, 3, kOr);
-      std::string ask = "Where is it from?";
-      int w = c.width(F7B, ask) + 12;
-      c.round(236 - w, 20, w, 16, 7, app.colors.card);
-      c.text(F7B, ask, 230, 32, app.colors.text, Align::Right);
-      drawHints(app, {{"; . , /", "move"}, {"+ -", "zoom"}, {"0", "reset"}, {"ok", "pick"}});
+      const auto lines = sentences(c, verdictLine(q.answer), 296);
+      const int rows = std::min(3, int(lines.size())), high = rows * 18 + 11, top = app.bottom() - high - 5;
+      c.round(6, top, 308, high, 8, app.colors.card);
+      for (int i = 0; i < rows; i++)
+        c.textFit(F15B, lines[i], 160, top + 19 + i * 18, app.colors.text, 296, Align::Center);
+      return;
     }
+    // The crosshair that ok picks with.
+    const int cx = 160, cy = kMapTop + height / 2;
+    c.fill(cx - 10, cy - 1, 21, 2, app.colors.text);
+    c.fill(cx - 1, cy - 10, 2, 21, app.colors.text);
+    c.fill(cx - 2, cy - 2, 4, 4, kOr);
+    const std::string ask = "Where is it from?";
+    const int w = c.width(F15B, ask) + 20;
+    c.round(314 - w, 39, w, 28, 14, app.colors.card);
+    c.text(F15B, ask, 304, 58, app.colors.text, Align::Right);
   }
 
   void keyMap(const KeyEvent& e) {
@@ -581,6 +634,8 @@ class QuizScreen : public Screen {
     else if (e.key == Key::Char && (e.ch == '-' || e.ch == '_')) map_.zoom(1 / 1.8f);
     else if (e.key == Key::Char && e.ch == '0') map_.reset();
   }
+
+  static constexpr int kMapTop = 35;
 
   Round round_;
   Quiz quiz_;
@@ -638,42 +693,63 @@ class StudyScreen : public Screen {
       return;
     }
     const Region& region = card();
-    drawClose(app);
-    c.text(F9B, "Card " + std::to_string(at_ + 1) + " of " + std::to_string(deck_.size()), 120, 12, app.colors.text, Align::Center);
+    drawRoundHeader(app, "Card " + std::to_string(at_ + 1) + " of " + std::to_string(deck_.size()),
+                    float(at_) / deck_.size(), app.colors.text);
     if (!flipped_) {
-      drawFieldCard(app, region.flag, 30, 17, 180, 82, 104, 70);
-      c.text(F9B, "Which flag is this?", 120, 114, app.colors.text, Align::Center);
-      drawHints(app, {{"ok", "flip"}, {"`", "end"}});
+      drawFieldCard(app, region.flag, 35, 37, 250, 142, 176, 130);
+      c.text(F22, "Which flag is this?", 160, 204, app.colors.text, Align::Center);
       return;
     }
-    drawFieldCard(app, region.flag, 6, 17, 92, 72, 80, 54);
-    bool favourite = app.store.isFavourite(app.sd.pack(round_.pack).id, region.id);
-    drawHeart(app, 10, 99, favourite, favourite ? app.colors.danger : app.colors.text2);
-    c.text(F7B, "F Favourite", 20, 106, app.colors.text2);
-    if (region.niche >= 0) drawLevelTag(app, levelForScore(region.niche), 233, 16);
-    int y = 42;
-    auto flow = [&](const Font& font, const std::string& text, uint16_t color, int step) {
+    drawFieldCard(app, region.flag, 6, 45, 150, 132, 136, 104);
+    constexpr int x = 164, width = 150;
+    // The name, as large as it fits.
+    int y = 84;
+    if (c.width(F31, region.name) <= width) {
+      c.text(F31, region.name, x, y, app.colors.text);
+    } else {
+      const bool two = c.wrap(F22, region.name, width).size() <= 2;
+      const Font& font = two ? F22 : F17B;
+      y = two ? 68 : 58;
+      int drawn = 0;
+      for (const auto& l : c.wrap(font, region.name, width)) {
+        if (drawn++ == 3) break;
+        if (drawn > 1) y += font.cap + 9;
+        c.textFit(font, l, x, y, app.colors.text, width);
+      }
+    }
+    y += 14;
+    const int level = region.niche >= 0 ? levelForScore(region.niche) : 0;
+    const int tag = levelTagWidth(app, level);
+    if (tag) drawLevelTag(app, level, x + tag, y);
+    if (app.store.isFavourite(app.sd.pack(round_.pack).id, region.id))
+      drawHeart(app, x + tag + (tag ? 10 : 0), y + 5, true, app.colors.danger);
+    y += 21 + 19;
+    const int last = app.bottom() - 4;
+    auto flow = [&](const Font& font, const std::string& text, uint16_t color) {
       if (text.empty()) return;
-      for (const auto& l : c.wrap(font, text, 135)) {
-        if (y > 114) return;
-        c.text(font, l, 104, y, color);
-        y += step;
+      for (const auto& l : c.wrap(font, text, width)) {
+        if (y > last) return;
+        c.textFit(font, l, x, y, color, width);
+        y += 17;
       }
     };
-    flow(F11B, region.name, app.colors.text, 17);
-    flow(F7, region.localName, app.colors.text2, 13);
+    flow(F14B, region.localName, app.colors.text2);
     std::string aliases;
     for (size_t i = 0; i < region.aliases.size() && i < 3; i++) aliases += (i ? ", " : "Also: ") + region.aliases[i];
-    flow(F6, aliases, app.colors.text2, 12);
-    flow(F6, region.note, app.colors.text, 12);
-    drawHints(app, {{"1", "again"}, {"2", "hard"}, {"3", "good"}, {"4", "easy"}});
+    flow(F14, aliases, app.colors.text2);
+    flow(F14, region.note, app.colors.text);
+    // The question, if the card's own words left room for it.
+    y += 6;
+    if (y + 18 <= last) {
+      c.text(F15B, "How well did", x, y, app.colors.text2);
+      c.text(F15B, "you know it?", x, y + 18, app.colors.text2);
+    }
   }
 
-  Guide guide() override {
-    if (at_ >= int(deck_.size())) return {"Finished", {{"ok", "done"}}};
-    if (!flipped_) return {"Flashcard", {{"ok", "flip"}, {"`", "end"}}};
-    return {"How well?",
-            {{"1", "again"}, {"2", "hard"}, {"3", "good"}, {"4", "easy"}, {"F", "favourite"}, {"ok", "front"}, {"`", "end"}}};
+  std::vector<Hint> hints() override {
+    if (at_ >= int(deck_.size())) return {{"ok", "done"}};
+    if (!flipped_) return {{"ok", "flip"}, {"`", "end"}};
+    return {{"1", "again"}, {"2", "hard"}, {"3", "good"}, {"4", "easy"}, {"F", "favourite"}, {"ok", "front"}, {"`", "end"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -727,19 +803,18 @@ class StudyScreen : public Screen {
   }
 
   void drawSummary(Canvas& c) {
-    c.text(F13, "Session complete", 120, 20, app.colors.text, Align::Center);
+    c.text(F26, "Session complete", 160, 51, app.colors.text, Align::Center);
     const char* labels[] = {"Knew it", "Hard", "Again"};
     const int values[] = {knew_, hard_, again_};
     for (int i = 0; i < 3; i++) {
-      int x = 9 + i * 75;
-      c.card(x, 28, 72, 40, 5, app.colors.card, app.colors.separator);
-      c.text(F16, std::to_string(values[i]), x + 36, 48, app.colors.text, Align::Center);
-      c.text(F6, labels[i], x + 36, 63, app.colors.text2, Align::Center);
+      const int x = 16 + i * 99;
+      c.card(x, 67, 90, 66, 9, app.colors.card, app.colors.separator, 2);
+      c.text(F26, std::to_string(values[i]), x + 45, 101, app.colors.text, Align::Center);
+      c.text(F14B, labels[i], x + 45, 122, app.colors.text2, Align::Center);
     }
-    int y = 83;
-    for (const auto& l : c.wrap(F7, "Missed cards come back soon; ones you knew, later.", 224))
-      c.text(F7, l, 120, y, app.colors.text2, Align::Center), y += 13;
-    drawHints(app, {{"ok", "done"}});
+    int y = 159;
+    for (const auto& l : c.wrap(F15, "Missed cards come back soon; ones you knew, later.", 260))
+      c.text(F15, l, 160, y, app.colors.text2, Align::Center), y += 22;
   }
 
   /** The card being shown, read once. */
@@ -770,15 +845,15 @@ class SetupScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawTitle(app, "Learn");
-    c.textFit(F7, app.sd.pack(pack_).title, 233, 13, app.colors.text2, 170, Align::Right);
-    const int visible = 6, count = int(entries_.size());
+    c.text(F22, "Learn", 12, 24, app.colors.text);
+    c.textFit(F14B, app.sd.pack(pack_).title, 308, 23, app.colors.text2, 232, Align::Right);
+    const int visible = (app.bottom() - 31) / 29, count = int(entries_.size());
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 19 + row * 16, what = entries_[i];
-      bool on = i == selected_;
-      if (on) c.round(6, y, 228, 15, 4, app.colors.tint);
-      uint16_t text = on ? app.colors.onTint : app.colors.text, soft = on ? app.colors.onTint : app.colors.text2;
+      const int i = first_ + row, y = 31 + row * 29, what = entries_[i];
+      const bool on = i == selected_;
+      drawRow(app, y, 29, on);
+      const uint16_t text = on ? app.colors.onTint : app.colors.text, soft = on ? app.colors.onTint : app.colors.text2;
       std::string title, note;
       if (what == kStudy) title = "Flashcards", note = "rate yourself";
       else if (what == kLength) title = "Length", note = lengthText();
@@ -788,16 +863,13 @@ class SetupScreen : public ListScreen {
         static const char* const notes[] = {"flag → name", "name → flag", "typos ok", "six tiles", "place it"};
         note = notes[what];
       }
-      int w = c.text(F9B, title, 11, y + 11, text);
-      c.textFit(F6, note, 228, y + 11, soft, 208 - w, Align::Right);
+      const int w = c.text(F17B, title, 12, y + 21, text);
+      c.textFit(F15, note, 308, y + 20, soft, 284 - w, Align::Right);
     }
-    drawScrollMarks(app, first_, visible, count, 20, 114);
-    drawHints(app, {{"; .", "move"}, {"ok", "start"}, {"`", "back"}});
+    drawScrollMarks(app, first_, visible, count, 33, app.bottom() - 4);
   }
 
-  Guide guide() override {
-    return {"Choose a quiz", {{"; .", "choose"}, {"ok", "start"}, {", /", "change"}, {"`", "back"}}};
-  }
+  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "start"}, {", /", "change"}, {"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(entries_.size()))) return;

@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <new>
 
 namespace fh {
 
@@ -45,9 +47,27 @@ void PackMap::project(const uint8_t* ring, int points, float shift, std::vector<
   }
 }
 
+bool PackMap::fetch(const std::string& file, uint32_t offset, void* into, uint32_t length) const {
+  constexpr uint32_t kBlock = 4096;
+  if (length > kBlock) return app_.sd.read(file, offset, into, length);
+  if (file != blockFile_ || offset < blockAt_ || offset + length > blockAt_ + block_.size()) {
+    const uint32_t size = app_.sd.fileSize(file);
+    if (offset + length > size) return false;
+    block_.resize(std::min(kBlock, size - offset));
+    if (!app_.sd.read(file, offset, block_.data(), uint32_t(block_.size()))) {
+      block_.clear();
+      return false;
+    }
+    blockFile_ = file;
+    blockAt_ = offset;
+  }
+  std::memcpy(into, block_.data() + (offset - blockAt_), length);
+  return true;
+}
+
 const uint8_t* PackMap::outlinesOf(const Place& place) const {
   scratch_.resize(place.length);
-  if (!place.length || !app_.sd.read(file_, place.rings, scratch_.data(), place.length)) return nullptr;
+  if (!place.length || !fetch(file_, place.rings, scratch_.data(), place.length)) return nullptr;
   return scratch_.data();
 }
 
@@ -56,7 +76,7 @@ bool PackMap::load(int pack) {
   uint32_t size = app_.sd.fileSize(file_);
   places_.clear();
   uint8_t base[20];
-  if (size < 20 || !app_.sd.read(file_, 0, base, sizeof(base)) || std::memcmp(base, "FHMP", 4)) return false;
+  if (size < 20 || !fetch(file_, 0, base, sizeof(base)) || std::memcmp(base, "FHMP", 4)) return false;
   uint32_t count = u32(base + 8);
   float latitude = i16(base + 12) / 100.0f, longitude = i16(base + 14) / 100.0f;
   float latitudeSpan = u16(base + 16) / 100.0f, longitudeSpan = u16(base + 18) / 100.0f;
@@ -73,13 +93,13 @@ bool PackMap::load(int pack) {
   places_.reserve(count);
   auto half = [&](uint32_t where, int& out) {
     uint8_t two[2];
-    if (where + 2 > size || !app_.sd.read(file_, where, two, 2)) return false;
+    if (where + 2 > size || !fetch(file_, where, two, 2)) return false;
     out = u16(two);
     return true;
   };
   for (uint32_t i = 0; i < count && next + 7 <= size; i++) {
     uint8_t head[7];
-    if (!app_.sd.read(file_, next, head, sizeof(head))) return false;
+    if (!fetch(file_, next, head, sizeof(head))) return false;
     Place place;
     place.marker = head[0] & 1;
     place.hasLabel = head[0] & 2;
@@ -134,6 +154,10 @@ bool PackMap::load(int pack) {
     places_.push_back(place);
   }
   bounds_ = {minX, minY, maxX - minX, maxY - minY};
+  release();
+  // Room for the tallest view (without the key bar), taken now, before the quiz fills memory.
+  if (!picture_) picture_.reset(new (std::nothrow) uint8_t[size_t(width_) * (kHeight - top_) / 2]);
+  painted_.clear();
   reset();
   return true;
 }
@@ -206,6 +230,10 @@ int PackMap::pick() const {
     if (distance <= best) best = distance, nearest = i;
   }
   if (nearest >= 0) return nearest;
+  struct Done {
+    const PackMap& map;
+    ~Done() { map.release(); }
+  } done{*this};
   std::vector<float> ring;
   for (int i = 0; i < int(places_.size()); i++) {
     const Place& p = places_[i];
@@ -236,8 +264,47 @@ int PackMap::pick() const {
   return -1;
 }
 
+uint8_t PackMap::shade(uint16_t color) {
+  for (size_t i = 0; i < palette_.size(); i++)
+    if (palette_[i] == color) return uint8_t(i);
+  if (palette_.size() >= 16) return 0;
+  palette_.push_back(color);
+  return uint8_t(palette_.size() - 1);
+}
+
+/** A run of pixels of one row, in screen coordinates, up to but not including x1. */
+void PackMap::span(int x0, int x1, int y, uint8_t shade) {
+  if (y < top_ || y >= top_ + height_) return;
+  x0 = std::max(x0, left_) - left_;
+  x1 = std::min(x1, left_ + width_) - left_;
+  if (x1 <= x0) return;
+  uint8_t* row = picture_.get() + size_t(y - top_) * width_ / 2;
+  // Two pixels a byte, the left one in the low half.
+  if (x0 & 1) row[x0 / 2] = uint8_t((row[x0 / 2] & 0x0F) | (shade << 4)), x0++;
+  if (x1 > x0 && (x1 & 1)) row[x1 / 2] = uint8_t((row[x1 / 2] & 0xF0) | shade), x1--;
+  if (x1 > x0) std::memset(row + x0 / 2, shade * 0x11, size_t(x1 - x0) / 2);
+}
+
+void PackMap::segment(int x0, int y0, int x1, int y1, uint8_t shade) {
+  const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+  for (int error = dx + dy;;) {
+    span(x0, x0 + 1, y0, shade);
+    if (x0 == x1 && y0 == y1) return;
+    const int twice = 2 * error;
+    if (twice >= dy) error += dy, x0 += sx;
+    if (twice <= dx) error += dx, y0 += sy;
+  }
+}
+
+void PackMap::dot(int x, int y, int radius, uint8_t shade) {
+  for (int row = -radius; row <= radius; row++) {
+    const int half = int(std::sqrt(float(radius * radius - row * row)) + 0.5f);
+    span(x - half, x + half + 1, y + row, shade);
+  }
+}
+
 /** Even-odd scanline fill of rings given in screen pixels. */
-void PackMap::fillRings(const std::vector<std::vector<float>>& rings, uint16_t color) {
+void PackMap::fillRings(const std::vector<std::vector<float>>& rings, uint8_t shade) {
   float low = 1e9f, high = -1e9f;
   for (const auto& r : rings)
     for (size_t i = 1; i < r.size(); i += 2) low = std::min(low, r[i]), high = std::max(high, r[i]);
@@ -254,41 +321,39 @@ void PackMap::fillRings(const std::vector<std::vector<float>>& rings, uint16_t c
       }
     }
     std::sort(crossings.begin(), crossings.end());
-    for (size_t i = 0; i + 1 < crossings.size(); i += 2) {
-      int x0 = std::max(left_, int(std::floor(crossings[i] + 0.5f)));
-      int x1 = std::min(left_ + width_, int(std::floor(crossings[i + 1] + 0.5f)));
-      if (x1 > x0) app_.canvas.fill(x0, row, x1 - x0, 1, color);
-    }
+    for (size_t i = 0; i + 1 < crossings.size(); i += 2)
+      span(int(std::floor(crossings[i] + 0.5f)), int(std::floor(crossings[i + 1] + 0.5f)), row, shade);
   }
 }
 
-void PackMap::strokeRings(const std::vector<std::vector<float>>& rings, uint16_t color) {
+void PackMap::strokeRings(const std::vector<std::vector<float>>& rings, uint8_t shade) {
   for (const auto& r : rings) {
     size_t n = r.size() / 2;
     for (size_t a = 0, b = n - 1; a < n; b = a++) {
       float x0 = r[b * 2], y0 = r[b * 2 + 1], x1 = r[a * 2], y1 = r[a * 2 + 1];
-      // Lines wholly off one side are skipped; the canvas clips the rest.
+      // Lines wholly off one side are skipped.
       if (std::max(x0, x1) < left_ || std::min(x0, x1) > left_ + width_ || std::max(y0, y1) < top_ ||
           std::min(y0, y1) > top_ + height_ || std::fabs(x1 - x0) > 2000 || std::fabs(y1 - y0) > 2000)
         continue;
-      app_.canvas.line(int(std::floor(x0)), int(std::floor(y0)), int(std::floor(x1)), int(std::floor(y1)), color);
+      segment(int(std::floor(x0)), int(std::floor(y0)), int(std::floor(x1)), int(std::floor(y1)), shade);
     }
   }
 }
 
-// The most points kept of one stretch of coast (8 KB): more than 240 pixels can show.
+// The most points kept of one stretch of coast (8 KB): more than 320 pixels can show.
 constexpr int kRingPoints = 1024;
 
-void PackMap::drawBase(uint16_t color) {
+void PackMap::drawBase(uint8_t shade) {
   uint32_t size = app_.sd.fileSize("m/base.bin");
-  const float viewLeft = x_, viewRight = x_ + width_ / scale_, viewTop = y_, viewBottom = y_ + height_ / scale_;
+  const float viewLeft = x_, viewRight = x_ + width_ / scale_;
+  const float viewTop = y_, viewBottom = y_ + height_ / scale_;
   std::vector<std::vector<float>> rings;
   std::vector<float> piece;
   uint8_t head[12], chunk[512];
   // Far off the view, a point can sit on an edge well outside it without changing the picture.
   const float minX = left_ - 40, maxX = left_ + width_ + 40, minY = top_ - 40, maxY = top_ + height_ + 40;
   for (uint32_t at = 12; at + sizeof(head) <= size;) {
-    if (!app_.sd.read("m/base.bin", at, head, sizeof(head))) return;
+    if (!fetch("m/base.bin", at, head, sizeof(head))) return;
     uint32_t length = u32(head);
     at += sizeof(head);
     float west = i16(head + 4) / 100.0f, south = i16(head + 6) / 100.0f;
@@ -297,11 +362,11 @@ void PackMap::drawBase(uint16_t color) {
     if (west + shift < viewRight && east + shift > viewLeft && projectY(north) < viewBottom && projectY(south) > viewTop &&
         at + length <= size) {
       uint32_t p = at;
-      if (!app_.sd.read("m/base.bin", p, chunk, 2)) return;
+      if (!fetch("m/base.bin", p, chunk, 2)) return;
       rings.resize(u16(chunk));
       p += 2;
       for (auto& out : rings) {
-        if (!app_.sd.read("m/base.bin", p, chunk, 2)) return;
+        if (!fetch("m/base.bin", p, chunk, 2)) return;
         int points = u16(chunk);
         p += 2;
         out.clear();
@@ -309,7 +374,7 @@ void PackMap::drawBase(uint16_t color) {
         float lastX = -1e9f, lastY = -1e9f, apart = 1.2f;
         while (points > 0) {
           const int n = std::min(points, int(sizeof(chunk) / 4));
-          if (!app_.sd.read("m/base.bin", p, chunk, uint32_t(n) * 4)) return;
+          if (!fetch("m/base.bin", p, chunk, uint32_t(n) * 4)) return;
           project(chunk, n, shift, piece);
           for (int k = 0; k < n; k++) {
             float x = std::min(maxX, std::max(minX, left_ + (piece[k * 2] - x_) * scale_));
@@ -328,7 +393,7 @@ void PackMap::drawBase(uint16_t color) {
           p += uint32_t(n) * 4;
         }
       }
-      fillRings(rings, color);
+      fillRings(rings, shade);
     }
     at += length;
   }
@@ -336,11 +401,42 @@ void PackMap::drawBase(uint16_t color) {
 
 void PackMap::draw(const std::vector<uint16_t>& fill) {
   Canvas& c = app_.canvas;
-  bool dark = app_.store.settings.dark;
-  uint16_t ocean = dark ? rgb(0x1F1E1C) : rgb(0xE9E6E1), context = dark ? rgb(0x2E2C2A) : rgb(0xF6F5F4),
-           border = kGrey500;
   c.clip(left_, top_, width_, height_);
-  c.fill(left_, top_, width_, height_, ocean);
+  if (!picture_ || c.clipTop() >= c.clipBottom()) {
+    c.unclip();
+    return;
+  }
+  // Paint again only when the view or the colours have changed.
+  std::vector<uint16_t> now = fill;
+  for (float value : {x_, y_, scale_}) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    now.push_back(uint16_t(bits)), now.push_back(uint16_t(bits >> 16));
+  }
+  now.push_back(uint16_t(height_));
+  now.push_back(app_.store.settings.dark);
+  if (now != painted_) paint(fill), painted_ = std::move(now);
+
+  for (int y = c.clipTop(); y < c.clipBottom(); y++) {
+    const uint8_t* row = picture_.get() + size_t(y - top_) * width_ / 2;
+    auto at = [&](int x) { return uint8_t(x & 1 ? row[x / 2] >> 4 : row[x / 2] & 0x0F); };
+    for (int x = 0; x < width_;) {
+      const uint8_t shade = at(x);
+      int end = x + 1;
+      while (end < width_ && at(end) == shade) end++;
+      c.fill(left_ + x, y, end - x, 1, palette_[shade]);
+      x = end;
+    }
+  }
+  c.unclip();
+}
+
+void PackMap::paint(const std::vector<uint16_t>& fill) {
+  const bool dark = app_.store.settings.dark;
+  palette_.clear();
+  const uint8_t ocean = shade(dark ? rgb(0x1F1E1C) : rgb(0xE9E6E1)),
+                context = shade(dark ? rgb(0x2E2C2A) : rgb(0xF6F5F4)), border = shade(kGrey500);
+  std::memset(picture_.get(), ocean * 0x11, size_t(width_) * height_ / 2);
   drawBase(context);
   std::vector<std::vector<float>> rings;
   for (int i = 0; i < int(places_.size()) && i < int(fill.size()); i++) {
@@ -351,6 +447,7 @@ void PackMap::draw(const std::vector<uint16_t>& fill) {
       continue;
     const uint8_t* base = outlinesOf(place);
     if (!base) continue;
+    const uint8_t own = shade(fill[i]);
     size_t at = 0;
     for (int p = 0; p < place.polygons; p++) {
       int count = u16(base + at);
@@ -368,17 +465,17 @@ void PackMap::draw(const std::vector<uint16_t>& fill) {
           rings[r][k * 2 + 1] = top_ + (rings[r][k * 2 + 1] - y_) * scale_;
         }
       }
-      fillRings(rings, fill[i]);
+      fillRings(rings, own);
       strokeRings(rings, border);
     }
   }
   for (int i = 0; i < int(places_.size()) && i < int(fill.size()); i++) {
     if (!showsMarker(places_[i])) continue;
     int px = left_ + int((places_[i].labelX - x_) * scale_), py = top_ + int((places_[i].labelY - y_) * scale_);
-    c.round(px - 3, py - 3, 7, 7, 3, border);
-    c.round(px - 2, py - 2, 5, 5, 2, fill[i]);
+    dot(px, py, 3, border);
+    dot(px, py, 2, shade(fill[i]));
   }
-  c.unclip();
+  release();
 }
 
 }  // namespace fh

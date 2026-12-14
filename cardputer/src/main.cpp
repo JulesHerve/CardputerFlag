@@ -155,14 +155,38 @@ struct DevicePlatform : fh::Platform {
     tzset();
   }
 
-  void presentGuide(const fh::Canvas& canvas) override {
-    M5Cardputer.Display.pushImage(0, 0, fh::kWidth, fh::kHeight,
-                                  reinterpret_cast<const lgfx::rgb565_t*>(canvas.data()));
+  // The small screen is off. G0 makes it a shrunken copy of the big one, in case the big
+  // one is unplugged; that lasts until the next restart.
+  bool mirror = false;
+  int light = 100;
+
+  void present(const uint16_t* rows, int top, int count) override {
+    bigscreen::show(rows, top, count);
+    if (mirror) copyToSmall(rows, top, count);
   }
 
-  void present(const fh::Canvas& canvas, bool mirror) override {
-    if (mirror) presentGuide(canvas);
-    bigscreen::show(canvas.data(), mirror ? fh::kHeight : fh::kGuideRows);
+  // 320x240 into 180x135 in the middle of the small screen: 16 pixels become 9, each the
+  // average of two by two of those it covers.
+  void copyToSmall(const uint16_t* rows, int top, int count) {
+    static uint16_t line[180];
+    for (int y = 0; y < count * 9 / 16; y++) {
+      const int from = y * 16 / 9;
+      const uint16_t* a = rows + from * fh::kWidth;
+      const uint16_t* b = rows + std::min(from + 1, count - 1) * fh::kWidth;
+      for (int x = 0; x < 180; x++) {
+        const int sx = x * 16 / 9;
+        // Dropping each colour's lowest bits lets four pixels be added without spilling.
+        auto quarter = [](uint16_t c) { return uint16_t((c & 0xE79C) >> 2); };
+        line[x] = quarter(a[sx]) + quarter(a[sx + 1]) + quarter(b[sx]) + quarter(b[sx + 1]);
+      }
+      M5Cardputer.Display.pushImage(30, top * 9 / 16 + y, 180, 1, reinterpret_cast<const lgfx::rgb565_t*>(line));
+    }
+  }
+
+  void toggleMirror() {
+    mirror = !mirror;
+    M5Cardputer.Display.fillScreen(TFT_BLACK);
+    M5Cardputer.Display.setBrightness(mirror ? light : 0);
   }
 
   void tone(float frequency, int ms, bool first) { M5Cardputer.Speaker.tone(frequency, ms, 0, first); }
@@ -192,7 +216,8 @@ struct DevicePlatform : fh::Platform {
   }
 
   void brightness(int level) override {
-    M5Cardputer.Display.setBrightness(level);
+    light = level;
+    M5Cardputer.Display.setBrightness(mirror ? level : 0);
     bigscreen::brightness(level);
   }
   int battery() override { return M5Cardputer.Power.getBatteryLevel(); }
@@ -519,7 +544,10 @@ void command(String line) {
     Serial.println("OK");
   } else if (name == "shot") {
     Serial.println("SHOT");
-    writeAll(reinterpret_cast<const uint8_t*>(app->canvas.data()), fh::kWidth * fh::kHeight * 2);
+    // Redrawn a strip at a time: the whole picture is never in memory at once.
+    app->capture([](const uint16_t* rows, int, int count) {
+      writeAll(reinterpret_cast<const uint8_t*>(rows), fh::kWidth * count * 2);
+    });
     Serial.println("\nOK");
   } else if (name == "time") {
     platform.setEpoch(time_t(rest.toInt()));
@@ -569,7 +597,8 @@ void setup() {
   // Landscape, keyboard at the bottom. M5GFX 0.3 builds the quarter turn into the panel
   // (older versions wanted 1 here), so platformio.ini pins the version.
   M5Cardputer.Display.setRotation(0);
-  M5Cardputer.Display.setBrightness(100);
+  M5Cardputer.Display.fillScreen(TFT_BLACK);
+  M5Cardputer.Display.setBrightness(0);
   M5Cardputer.Speaker.setVolume(110);
   LittleFS.begin(true);
   // The big screen and the card share a bus: keep the card deselected, set the screen up
@@ -598,8 +627,10 @@ void setup() {
 
 void loop() {
   readKeyboard();
-  // The G0 button swaps what the small screen shows, so it can stand in for the big one.
-  if (M5.BtnA.wasPressed()) app->toggleSmallScreen();
+  if (M5.BtnA.wasPressed()) {
+    platform.toggleMirror();
+    app->redraw();
+  }
   readSerial();
   if (platform.stepSync() > 0 && !touched) app->showTab(0);
   app->loop();

@@ -5,172 +5,170 @@
 
 namespace fh {
 
-static const char* const kTabs[] = {"1 Learn", "2 Favourites"};
+namespace {
 
-void drawTabBar(App& app, int active) {
-  if (app.guiding()) return;
-  Canvas& c = app.canvas;
-  c.fill(0, kBarTop - 2, kWidth, kHeight - kBarTop + 2, app.colors.card);
-  c.fill(0, kBarTop - 2, kWidth, 1, app.colors.separator);
-  for (int i = 0; i < 2; i++) {
-    int centre = 60 + i * 120, w = c.width(F7B, kTabs[i]);
-    if (i == active) c.round(centre - w / 2 - 6, 119, w + 12, 15, 7, app.colors.tint);
-    c.text(F7B, kTabs[i], centre, 130, i == active ? app.colors.onTint : app.colors.text2, Align::Center);
-  }
-}
+constexpr int kKeyHigh = 21, kLineHigh = 24;
 
-void drawBacktick(App& app, int x, int y, uint16_t color) {
-  for (int i = 0; i < 4; i++) {
-    app.canvas.pixel(x + i, y + i, color);
-    app.canvas.pixel(x + i + 1, y + i, color);
-  }
-}
+int capWidth(App& app, const Hint& h) { return std::max(23, app.canvas.width(F14B, h.key) + 8); }
+int hintWidth(App& app, const Hint& h) { return capWidth(app, h) + 3 + app.canvas.width(F14B, h.label); }
 
-void drawHints(App& app, const std::vector<Hint>& hints) {
-  if (app.guiding()) return;
-  Canvas& c = app.canvas;
-  c.fill(0, kBarTop, kWidth, kHeight - kBarTop, app.colors.card);
-  c.fill(0, kBarTop, kWidth, 1, app.colors.separator);
-  int total = 0;
-  auto capWidth = [&](const Hint& h) { return std::max(9, c.width(F6B, h.key) + 5); };
-  for (const auto& h : hints) total += capWidth(h) + 3 + c.width(F6, h.label);
-  int gap = hints.size() > 1 ? std::max(3, std::min(9, (236 - total) / int(hints.size() - 1))) : 0;
-  int x = (kWidth - total - gap * int(hints.size() - 1)) / 2;
+/** The keys split into lines that fit the screen's width. */
+std::vector<std::vector<const Hint*>> barLines(App& app, const std::vector<Hint>& hints) {
+  std::vector<std::vector<const Hint*>> lines;
+  int used = 0;
   for (const auto& h : hints) {
-    int w = capWidth(h);
-    c.card(x, 120, w, 13, 3, app.colors.card, app.colors.text3);
-    if (std::string(h.key) == "`") drawBacktick(app, x + w / 2 - 2, 124, app.colors.text);
-    else c.text(F6B, h.key, x + w / 2, 130, app.colors.text, Align::Center);
-    x += w + 3;
-    x += c.text(F6, h.label, x, 130, app.colors.text2) + gap;
+    int w = hintWidth(app, h);
+    if (lines.empty() || used + 2 + w > kWidth - 1) {
+      lines.push_back({});
+      used = 0;
+    }
+    lines.back().push_back(&h);
+    used += w + 2;
+  }
+  return lines;
+}
+
+}  // namespace
+
+int keyBarTop(App& app, const std::vector<Hint>& hints) {
+  const int lines = int(barLines(app, hints).size());
+  return lines ? kHeight - lines * kLineHigh - 7 : kHeight;
+}
+
+void drawKeyBar(App& app, const std::vector<Hint>& hints) {
+  Canvas& c = app.canvas;
+  const auto lines = barLines(app, hints);
+  if (lines.empty()) return;
+  const int top = app.bottom();
+  c.fill(0, top, kWidth, kHeight - top, app.colors.keyBar);
+  c.fill(0, top, kWidth, 1, app.colors.separator);
+  for (size_t n = 0; n < lines.size(); n++) {
+    const int y = top + 5 + int(n) * kLineHigh, baseline = y + (kKeyHigh + F14B.cap + 1) / 2;
+    int total = 0;
+    for (const Hint* h : lines[n]) total += hintWidth(app, *h);
+    // Spread evenly: half a gap at each end.
+    const int gap = std::max(2, (kWidth - total) / int(lines[n].size()));
+    int x = std::max(0, (kWidth - total - gap * int(lines[n].size() - 1)) / 2);
+    for (const Hint* h : lines[n]) {
+      const int w = capWidth(app, *h);
+      c.card(x, y, w, kKeyHigh, 5, app.colors.card, app.colors.keyBorder);
+      if (std::string(h->key) == "`") drawBacktick(app, x + w / 2 - 3, y + 7, app.colors.text);
+      else c.text(F14B, h->key, x + w / 2, baseline, app.colors.text, Align::Center);
+      c.text(F14B, h->label, x + w + 3, baseline, app.colors.text);
+      x += hintWidth(app, *h) + gap;
+    }
   }
 }
 
-void drawKeyGuide(App& app, const Guide& guide, int tab) {
+void drawTabs(App& app, int active, bool search) {
   Canvas& c = app.canvas;
-  c.clear(app.colors.background);
-  int top = 28;
-  if (tab >= 0) {
-    for (int i = 0; i < 2; i++) {
-      int x = 4 + i * 118;
-      c.round(x, 2, 114, 23, 8, i == tab ? app.colors.tint : app.colors.card);
-      c.text(F11B, kTabs[i], x + 57, 19, i == tab ? app.colors.onTint : app.colors.text2, Align::Center);
-    }
+  auto pill = [&](int x, int w, const char* label, bool on) {
+    c.round(x, 4, w, 29, 14, on ? app.colors.tint : app.colors.card);
+    c.text(F15B, label, x + w / 2, 4 + (29 + F15B.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, Align::Center);
+  };
+  if (search) {
+    pill(6, 90, "1 Learn", active == 0);
+    pill(101, 118, "2 Favourites", active == 1);
+    pill(224, 90, "/ Search", false);
   } else {
-    c.text(F13, guide.title, 7, 18, app.colors.text);
-    c.fill(6, 24, 228, 1, app.colors.separator);
-  }
-
-  const int count = int(guide.keys.size()), columns = count > 4 ? 2 : 1;
-  const int rows = (count + columns - 1) / columns;
-  const int h = std::min(27, (kHeight - top) / std::max(1, rows));
-  const int width = kWidth / columns, cap = columns == 1 ? 64 : 46;
-  for (int i = 0; i < count; i++) {
-    const Hint& hint = guide.keys[i];
-    const int x = 5 + (i % columns) * width, y = top + (i / columns) * h, middle = y + h / 2;
-    c.card(x, y + 1, cap, h - 3, 5, app.colors.card, app.colors.text3);
-    if (std::string(hint.key) == "`") {
-      // The key itself, at twice the hint bar's size.
-      for (int k = 0; k < 4; k++) c.fill(x + cap / 2 - 5 + 2 * k, middle - 5 + 2 * k, 4, 2, app.colors.text);
-    } else {
-      const Font& font = c.width(F11B, hint.key) <= cap - 6 ? F11B : F9B;
-      c.textFit(font, hint.key, x + cap / 2, middle + font.cap / 2, app.colors.text, cap - 2, Align::Center);
-    }
-    const int room = width - cap - 12;
-    const Font& font = columns == 1                         ? F13
-                       : c.width(F9B, hint.label) <= room ? F9B
-                                                          : F7B;
-    c.textFit(font, hint.label, x + cap + 6, middle + font.cap / 2, app.colors.text, room);
+    pill(6, 132, "1 Learn", active == 0);
+    pill(143, 171, "2 Favourites", active == 1);
   }
 }
 
-void drawTitle(App& app, const std::string& title, int maxWidth) {
-  // A long title steps down in size before it's cut short.
+void drawTitle(App& app, const std::string& title, const std::string& note) {
   Canvas& c = app.canvas;
-  const Font& font = c.width(F13, title) <= maxWidth ? F13 : c.width(F11B, title) <= maxWidth ? F11B : F9B;
-  c.textFit(font, title, 7, 15, app.colors.text, maxWidth);
+  int room = kWidth - 24;
+  if (!note.empty()) room -= c.textFit(F14, note, kWidth - 12, 26, app.colors.text2, 170, Align::Right) + 8;
+  // A long title steps down in size before it's cut short.
+  const Font& font = c.width(F22, title) <= room ? F22 : c.width(F19B, title) <= room ? F19B : F17B;
+  c.textFit(font, title, 12, 29, app.colors.text, room);
 }
 
-void drawCross(App& app, int x, int y, uint16_t color) {
-  for (int i = 0; i < 5; i++) {
-    app.canvas.pixel(x + i, y + i, color);
-    app.canvas.pixel(x + 4 - i, y + i, color);
-    app.canvas.pixel(x + i + 1, y + i, color, 7);
-    app.canvas.pixel(x + 5 - i, y + i, color, 7);
-  }
+void drawRow(App& app, int y, int h, bool selected) {
+  if (selected) app.canvas.round(6, y, kWidth - 12, h, 8, app.colors.tint);
 }
 
-void drawClose(App& app, const std::string& after) {
-  drawCross(app, 7, 4, app.colors.text);
-  drawBacktick(app, 16, 3, app.colors.text);
-  if (!after.empty()) app.canvas.text(F7B, after, 23, 12, app.colors.text);
-}
-
-int pillWidth(App& app, const std::string& label, const Font& font, int padding) {
-  return app.canvas.width(font, label) + 2 * padding;
-}
-
-int drawPill(App& app, int x, int y, const std::string& label, bool filled, const Font& font, int h, int padding) {
-  int w = pillWidth(app, label, font, padding);
-  app.canvas.round(x, y, w, h, h / 2, filled ? app.colors.tint : app.colors.card);
-  app.canvas.text(font, label, x + padding, y + (h + font.cap + 1) / 2, filled ? app.colors.onTint : app.colors.text);
+int drawPill(App& app, int x, int y, const std::string& label, uint16_t fill, uint16_t text, int h, const Font& font) {
+  const int w = app.canvas.width(font, label) + 24;
+  app.canvas.round(x, y, w, h, h / 2, fill);
+  app.canvas.text(font, label, x + 12, y + (h + font.cap + 1) / 2, text);
   return w;
 }
 
-void drawTag(App& app, const std::string& label, uint16_t fill, uint16_t text, int right, int y) {
-  Canvas& c = app.canvas;
-  int w = c.width(F6B, label) + 11, x = right - w;
-  c.fill(x, y, w, 12, fill);
-  // The swallow tail: cut a notch out of the right edge.
-  for (int i = 0; i < 12; i++) {
-    float centre = i < 6 ? i + 0.5f : 11.5f - i;
-    float depth = centre * 0.8f;
-    int whole = int(depth);
-    uint16_t under = c.data()[std::max(0, y + i) * kWidth + std::min(kWidth - 1, right)];
-    for (int k = 0; k < whole; k++) c.pixel(right - 1 - k, y + i, under);
-    c.pixel(right - 1 - whole, y + i, under, int((depth - whole) * 16));
-  }
-  c.text(F6B, label, x + 4, y + 10, text);
+int tagWidth(App& app, const std::string& label) { return app.canvas.width(F13, label) + 18; }
+
+int drawTag(App& app, const std::string& label, uint16_t fill, uint16_t text, int right, int y) {
+  const int w = tagWidth(app, label);
+  app.canvas.fill(right - w, y, w, 21, fill);
+  app.canvas.text(F13, label, right - w / 2, y + (21 + F13.cap + 1) / 2, text, Align::Center);
+  return w;
+}
+
+static const char* const kLevelNames[] = {"KNOWN", "REGIONAL", "NICHE", "DEEP CUT", "SINGULAR"};
+
+int levelTagWidth(App& app, int level) {
+  return level < 1 || level > 5 ? 0 : tagWidth(app, kLevelNames[level - 1]);
 }
 
 int drawLevelTag(App& app, int level, int right, int y) {
   if (level < 1 || level > 5) return 0;
-  static const char* const names[] = {"KNOWN", "REGIONAL", "NICHE", "DEEP CUT", "SINGULAR"};
   const uint16_t fills[] = {kGrey300, kGrey500, kGrey700, kSable, kOr};
   const uint16_t texts[] = {kSable, kSable, kWhite, kOr, kSable};
-  drawTag(app, names[level - 1], fills[level - 1], texts[level - 1], right, y);
-  return app.canvas.width(F6B, names[level - 1]) + 11;
+  return drawTag(app, kLevelNames[level - 1], fills[level - 1], texts[level - 1], right, y);
 }
 
 void drawLadder(App& app, int x, int y, int level, int dash, uint16_t on, uint16_t off) {
-  for (int i = 0; i < 5; i++) app.canvas.round(x + i * (dash + 2), y, dash, 2, 1, i < level ? on : off);
+  for (int i = 0; i < 5; i++) app.canvas.fill(x + i * (dash + 2), y, dash, 3, i < level ? on : off);
 }
 
-void drawPlay(App& app, int x, int y, uint16_t color) { app.canvas.triangle(x, y, x + 6, y + 4, x, y + 8, color); }
+static void drawBitmap(App& app, const char* const* rows, int count, int x, int y, uint16_t color) {
+  for (int r = 0; r < count; r++)
+    for (int i = 0; rows[r][i]; i++)
+      if (rows[r][i] == '#') app.canvas.pixel(x + i, y + r, color);
+}
 
 void drawHeart(App& app, int x, int y, bool filled, uint16_t color) {
-  static const char* const full[] = {" ## ## ", "#######", "#######", " ##### ", "  ###  ", "   #   "};
-  static const char* const open[] = {" ## ## ", "#  #  #", "#     #", " #   # ", "  # #  ", "   #   "};
-  for (int r = 0; r < 6; r++)
-    for (int i = 0; i < 7; i++)
-      if ((filled ? full : open)[r][i] == '#') app.canvas.pixel(x + i, y + r, color);
+  static const char* const full[] = {"  ###   ###  ", " ##### ##### ", "#############", "#############",
+                                     "#############", " ########### ", "  #########  ", "   #######   ",
+                                     "    #####    ", "     ###     ", "      #      "};
+  static const char* const open[] = {"  ###   ###  ", " #   # #   # ", "#     #     #", "#           #",
+                                     "#           #", " #         # ", "  #       #  ", "   #     #   ",
+                                     "    #   #    ", "     # #     ", "      #      "};
+  drawBitmap(app, filled ? full : open, 11, x, y, color);
 }
 
 void drawTick(App& app, int x, int y, uint16_t color) {
-  app.canvas.line(x, y + 3, x + 2, y + 5, color);
-  app.canvas.line(x + 2, y + 5, x + 6, y + 1, color);
-  app.canvas.line(x, y + 2, x + 2, y + 4, color);
-  app.canvas.line(x + 2, y + 4, x + 6, y, color);
+  for (int k = 0; k < 2; k++) {
+    app.canvas.line(x, y + 4 + k, x + 3, y + 7 + k, color);
+    app.canvas.line(x + 3, y + 7 + k, x + 10, y + k, color);
+  }
+}
+
+void drawCross(App& app, int x, int y, uint16_t color) {
+  for (int k = 0; k < 2; k++) {
+    app.canvas.line(x + k, y, x + 7 + k, y + 7, color);
+    app.canvas.line(x + 7 + k, y, x + k, y + 7, color);
+  }
+}
+
+void drawBacktick(App& app, int x, int y, uint16_t color) {
+  for (int i = 0; i < 6; i++) app.canvas.fill(x + i, y + i, 2, 2, color);
+}
+
+void drawChevron(App& app, int x, int y, uint16_t color) {
+  for (int k = 0; k < 2; k++) {
+    app.canvas.line(x + k, y + 1, x + 3 + k, y + 4, color);
+    app.canvas.line(x + 3 + k, y + 4, x + k, y + 7, color);
+  }
 }
 
 void drawLock(App& app, int x, int y, uint16_t color) {
-  app.canvas.fill(x, y + 3, 6, 5, color);
-  app.canvas.fill(x + 1, y + 1, 1, 2, color);
-  app.canvas.fill(x + 4, y + 1, 1, 2, color);
-  app.canvas.fill(x + 2, y, 2, 1, color);
+  app.canvas.fill(x, y + 5, 10, 8, color);
+  app.canvas.fill(x + 2, y + 1, 2, 4, color);
+  app.canvas.fill(x + 6, y + 1, 2, 4, color);
+  app.canvas.fill(x + 3, y, 4, 2, color);
 }
-
-uint16_t fieldInk(App& app, int flag) { return app.flag(flag).inkText ? kSable : kWhite; }
 
 std::string flagNumber(int rank) {
   char buffer[16];
@@ -178,32 +176,13 @@ std::string flagNumber(int rank) {
   return buffer;
 }
 
-void drawFieldCard(App& app, int flag, int x, int y, int w, int h, int flagW, int flagH, int flagTop) {
+void drawFieldCard(App& app, int flag, int x, int y, int w, int h, int flagW, int flagH) {
   if (flag < 0) {
-    app.canvas.round(x, y, w, h, 5, app.colors.specimen);
+    app.canvas.round(x, y, w, h, 9, app.colors.specimen);
     return;
   }
-  app.canvas.round(x, y, w, h, 5, app.flag(flag).tone);
-  int fx = x + (w - flagW) / 2, fy = flagTop >= 0 ? flagTop : y + (h - flagH) / 2;
-  app.drawFlag(flag, fx, fy, flagW, flagH);
-}
-
-int drawFlagName(App& app, const std::string& name, int x, int y, int width, uint16_t color) {
-  Canvas& c = app.canvas;
-  if (c.width(F11B, name) <= width) {
-    c.text(F11B, name, x, y + 12, color);
-    return 16;
-  }
-  auto two = c.wrap(F9B, name, width);
-  const Font& font = two.size() <= 2 ? F9B : F7B;
-  auto lines = two.size() <= 2 ? two : c.wrap(F7B, name, width);
-  int step = two.size() <= 2 ? 14 : 12, count = std::min(3, int(lines.size()));
-  for (int i = 0; i < count; i++) {
-    std::string line = lines[i];
-    if (i == 2 && lines.size() > 3) line += " " + lines[3];
-    c.textFit(font, line, x, y + step - 3 + i * step, color, width);
-  }
-  return count * step + 1;
+  app.canvas.round(x, y, w, h, 9, app.flag(flag).tone);
+  app.drawFlag(flag, x + (w - flagW) / 2, y + (h - flagH) / 2, flagW, flagH, 2);
 }
 
 int scrollFor(int selected, int first, int visible, int count) {
@@ -214,8 +193,8 @@ int scrollFor(int selected, int first, int visible, int count) {
 
 void drawScrollMarks(App& app, int first, int visible, int count, int y0, int y1) {
   if (count <= visible) return;
-  int h = y1 - y0, bar = std::max(8, h * visible / count);
-  app.canvas.round(236, y0 + (h - bar) * first / (count - visible), 2, bar, 1, app.colors.text3);
+  int h = y1 - y0, bar = std::max(12, h * visible / count);
+  app.canvas.round(316, y0 + (h - bar) * first / (count - visible), 3, bar, 1, app.colors.keyBorder);
 }
 
 }  // namespace fh

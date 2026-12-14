@@ -11,8 +11,7 @@ namespace {
 constexpr int kSck = 40, kMosi = 14, kMiso = 39;  // the card's bus; MISO is the card's alone
 constexpr int kCs = 5, kReset = 3, kDc = 6, kLed = 4;
 
-constexpr int kWide = 320, kScreenHigh = 240;
-static_assert(fh::kWidth * 4 == kWide * 3 && fh::kHeight % 3 == 0 && fh::kGuideRows % 3 == 0, "the scaling is 3 to 4");
+static_assert(fh::kWidth == 320 && fh::kHeight == 240, "the app draws at the screen's own size");
 
 // M5GFX has no driver for the ILI9341, only its ILI9342 sibling.
 struct Panel_ILI9341 : lgfx::Panel_LCD {
@@ -97,22 +96,6 @@ class Screen : public lgfx::LGFX_Device {
 
 Screen screen;
 
-// A pixel spread out (G, then R, then B, with room above each) so that all three
-// can be weighted and added in one go. The weights are out of 32.
-inline uint32_t spread(uint16_t c) { return (c | (uint32_t(c) << 16)) & 0x07E0F81F; }
-inline uint32_t mix(uint32_t near, uint32_t far) { return ((near * 21 + far * 11 + 0x02008010) >> 5) & 0x07E0F81F; }
-inline uint16_t wire(uint32_t x) { return __builtin_bswap16(uint16_t(x | (x >> 16))); }
-
-// Three pixels become four: the outer two as they were, the inner two blended.
-void widen(const uint32_t* from, uint16_t* to) {
-  for (int x = 0; x < fh::kWidth; x += 3, from += 3, to += 4) {
-    to[0] = wire(from[0]);
-    to[1] = wire(mix(from[1], from[0]));
-    to[2] = wire(mix(from[1], from[2]));
-    to[3] = wire(from[2]);
-  }
-}
-
 }  // namespace
 
 void begin() {
@@ -122,38 +105,10 @@ void begin() {
   screen.setBrightness(100);
 }
 
-void show(const uint16_t* canvas, int rows) {
-  // Rows go out four at a time, one buffer filling while the other is sent.
-  static uint16_t strip[2][kWide * 4];
-  static uint32_t line[fh::kWidth];
-  static int32_t above = -1, below = -1;
-  static int shown = 0;
-  const int high = rows * 4 / 3, margin = (kScreenHigh - high) / 2;
-  if (rows != shown) shown = rows, above = below = -1;
-
+void show(const uint16_t* rows, int top, int count) {
   screen.startWrite();
-  uint16_t top = canvas[0], bottom = canvas[fh::kWidth * (rows - 1)];
-  if (top != above) screen.fillRect(0, 0, kWide, margin, above = top);
-  if (bottom != below) screen.fillRect(0, margin + high, kWide, kScreenHigh - margin - high, below = bottom);
-
-  screen.setAddrWindow(0, margin, kWide, high);
-  for (int group = 0; group < rows / 3; ++group) {
-    const uint16_t* row = canvas + group * 3 * fh::kWidth;
-    uint16_t* out = strip[group & 1];
-    for (int k = 0; k < 4; ++k) {
-      // Rows go three to four the same way the pixels do.
-      const uint16_t* near = row + (k == 0 ? 0 : k == 3 ? 2 : 1) * fh::kWidth;
-      const uint16_t* far = k == 1 ? row : k == 2 ? row + 2 * fh::kWidth : nullptr;
-      if (far) {
-        for (int x = 0; x < fh::kWidth; ++x) line[x] = mix(spread(near[x]), spread(far[x]));
-      } else {
-        for (int x = 0; x < fh::kWidth; ++x) line[x] = spread(near[x]);
-      }
-      widen(line, out + k * kWide);
-    }
-    screen.writePixelsDMA(reinterpret_cast<const lgfx::swap565_t*>(out), kWide * 4);
-  }
-  screen.endWrite();
+  screen.pushImage(0, top, fh::kWidth, count, reinterpret_cast<const lgfx::rgb565_t*>(rows));
+  screen.endWrite();  // waits, so the card can have the bus back
 }
 
 void brightness(int level) { screen.setBrightness(level); }

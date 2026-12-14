@@ -1,5 +1,6 @@
 // The running app: a stack of screens, the card, the stored progress and the picture.
 #pragma once
+#include <functional>
 #include <list>
 #include <memory>
 #include <string>
@@ -12,9 +13,10 @@
 
 namespace fh {
 
-/** The app's colours (flaggapp/src/theme.ts), as RGB565. */
+/** The app's colours, as RGB565. */
 struct Palette {
-  uint16_t background, card, text, text2, text3, separator, fill, tint, onTint, danger, specimen, ink, onInk, blush;
+  uint16_t background, card, text, text2, text3, separator, keyBorder, keyBar, tint, onTint, danger, specimen, ink,
+      onInk;
 };
 extern const uint16_t kOr, kOrDeep, kSable, kPaper, kWhite, kGrey300, kGrey500, kGrey700;
 Palette paletteFor(bool dark);
@@ -28,15 +30,6 @@ struct Hint {
   const char* label;
 };
 
-/** What the small screen lists: the keys that work on the screen shown. */
-struct Guide {
-  const char* title = "";
-  std::vector<Hint> keys;
-};
-
-/** While the small screen is the key guide, the big one shows this many rows: no bars. */
-constexpr int kGuideRows = 120;
-
 class Screen {
  public:
   explicit Screen(App& app) : app(app) {}
@@ -48,8 +41,8 @@ class Screen {
   virtual void tick() {}
   /** 0 or 1 for the two tab screens, where 1 and 2 switch tabs. */
   virtual int tab() const { return -1; }
-  /** No keys: the small screen shows a copy of the big one. */
-  virtual Guide guide() { return {}; }
+  /** The keys that work here, listed in the bar along the bottom. None: no bar. */
+  virtual std::vector<Hint> hints() { return {}; }
   /** Shown again after a screen above it closed. */
   virtual void resume() {}
   /** Another screen is opening over this one: free what resume() can read back. */
@@ -88,14 +81,15 @@ class App {
     replace(std::unique_ptr<Screen>(new T(*this, std::forward<Args>(args)...)));
   }
   void redraw() { dirty_ = true; }
+  /** Where the key bar starts: a screen's own content ends here. */
+  int bottom() const { return bottom_; }
+  /** Draws the current screen, without any message, handing over each strip in turn
+   *  (for pictures of the screen). `fromBottom` starts with the lowest strip. */
+  void capture(const std::function<void(const uint16_t* rows, int top, int count)>& sink, bool fromBottom = false);
   /** Draws the current screen to the display now (before something slow). */
   void show();
   void toast(const std::string& message, uint32_t ms = 2200);
   void applySettings();
-  /** Switches the small screen between the key guide and a copy of the big one. */
-  void toggleSmallScreen();
-  /** True while the keys are on the small screen, so screens leave their bars out. */
-  bool guiding() const { return guiding_; }
 
   int today();
   LocalTime localNow() { return platform.localTime(platform.now()); }
@@ -113,11 +107,12 @@ class App {
     if (tinctures_.empty()) tinctures_ = sd.tinctureTable();
     return tinctures_;
   }
-  /** Draws a flag as large as fits in the box, centred. Returns the area it covers. */
+  /** Draws a flag as large as fits in the box, centred, inside a border if asked for.
+   *  Returns the area the flag covers. */
   struct Area {
     int x, y, w, h;
   };
-  Area drawFlag(int flag, int x, int y, int w, int h, bool mat = true);
+  Area drawFlag(int flag, int x, int y, int w, int h, int border = 0, uint16_t borderColor = 0xFFFF);
   /** Part of a flag's large image (the Flag Hunt tiles). */
   const std::vector<uint8_t>& pixels(int flag, ImageSize size);
 
@@ -136,6 +131,9 @@ class App {
   };
   void apply();
   void render();
+  /** The key bar's list and height for the screen shown, before drawing its strips. */
+  void layOut();
+  void drawStrip(int top, bool messages);
 
   std::vector<std::unique_ptr<Screen>> stack_;
   // Screen changes wait until the key that asked for them has been handled.
@@ -153,8 +151,8 @@ class App {
   uint32_t toastUntil_ = 0, lastKey_ = 0;
   bool dirty_ = true, asleep_ = false;
   int lastMinute_ = -1;
-  bool guiding_ = false;
-  std::string shownGuide_;  // what the small screen holds, to redraw it only on a change
+  int bottom_ = kHeight;
+  std::vector<Hint> hints_;
 };
 
 /** The tab screens: 0 Learn, 1 Favourites. */

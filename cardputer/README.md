@@ -22,11 +22,14 @@ If the computer can't talk to the board, switch it off, hold `G0`, plug in USB, 
 
 Without a card reader, `python tools/device.py --port COM3 card` copies the data over USB.
 
-## The big screen
+## The screen
 
-An ILI9341 2.8" 240x320 SPI module on the 14-pin header shows the app, 320 wide. The small
-screen lists the keys that work on whatever the big one shows. Press `G0`, or change "Small
-screen" in settings, to make the small one copy the big one instead. Touch is not used.
+The app is drawn for an ILI9341 2.8" 240x320 SPI module on the 14-pin header, used on its
+side (320x240). The keys that work on each screen are listed along the bottom; "Key hints" in
+settings turns that bar off. Touch is not used.
+
+The Cardputer's own screen stays off. If the big one isn't connected, press `G0` to get a
+shrunken copy on the small one until the next restart.
 
 | Display pin | Cardputer ADV (header pin) |
 | --- | --- |
@@ -51,9 +54,9 @@ It shares SCK and MOSI with the microSD card. The driver and pins are in
 | `;` `.` / `,` `/` | up, down / left, right |
 | `ok` | select |
 | `` ` `` | back |
-| `0` | settings (from any tab): light or dark, sound on or off (off unless switched on), small screen, brightness, idle screen, clock, time zone |
+| `0` | settings (from any tab): light or dark, sound on or off (off unless switched on), key hints, brightness, idle screen, clock, time zone |
 | `/` | search (on Learn) |
-| `G0` | small screen: key guide or a copy of the big one |
+| `G0` | turn the small screen's copy on or off |
 | `F` `S` | favourite, save a picture to `/fh/share` |
 | `L` `P` | lookalikes, packs (on a flag page) |
 | `O` `I` `R` | sort, invert, reset progress (on a pack) |
@@ -77,9 +80,9 @@ password is stored on the device, never on the card). Quizzes and flashcards ask
     python sim/run.py keys.txt shots/      run the screens on the computer and save pictures
     python tools/device.py ping|shot|keys|time|bench
 
-`sim/sim_main.cpp` lists the script commands. The text sizes are in `tools/make_fonts.py`;
-they are bigger than the phone mockups', to be readable on the real screen. Every pack is
-open; building with `-DFH_UNLOCK_ALL=0` locks the paid ones.
+`sim/sim_main.cpp` lists the script commands. The text sizes are in `tools/make_fonts.py`.
+The flag images on the card are at most 104x70, so the biggest flags on screen are enlarged
+from that. Every pack is open; building with `-DFH_UNLOCK_ALL=0` locks the paid ones.
 
 Code: `lib/core` (logic ported from `flaggapp/src/lib`, and the card reader), `lib/app`
-(screens, drawn into a 240x135 picture), `src/main.cpp` and `src/bigscreen.cpp` (the hardware).
+(screens, drawn 320x240 in three 80-row strips, as there's no room for the whole picture), `src/main.cpp` and `src/bigscreen.cpp` (the hardware).

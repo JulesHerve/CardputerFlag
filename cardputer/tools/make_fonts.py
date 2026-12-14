@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Turns the app's Bricolage Grotesque into the small anti-aliased bitmap fonts the device
+"""Turns the app's Bricolage Grotesque into the anti-aliased bitmap fonts the device
 draws with, written to lib/app/fonts_data.cpp.
 
     python cardputer/tools/make_fonts.py
 
-The sizes are chosen for the real 1.14 inch screen: about 1.6 times the screen mockups',
-which were too small to read on it.
+The sizes and weights are the ones in the screen design for the 320x240 display.
 """
 from __future__ import annotations
 
@@ -21,29 +20,34 @@ ROOT = HERE.parent
 PACKAGE = Path("flaggapp") / "node_modules" / "@expo-google-fonts" / "bricolage-grotesque"
 FONTS = next((p / PACKAGE for p in ROOT.parents if (p / PACKAGE).is_dir()), ROOT.parent / PACKAGE)
 
-# name, size in device pixels, weight
+# name, size in screen pixels, weight
 SPECS = [
-    ("F6", 10.5, 600),    # captions, tabs, footer hints
-    ("F6B", 10.5, 700),   # tags
-    ("F7", 11.5, 500),    # secondary text
-    ("F7B", 11.5, 700),   # buttons
-    ("F9B", 13.5, 700),   # rows and answer options
-    ("F11B", 15.5, 700),  # flag names
-    ("F13", 17.0, 800),   # screen titles
-    ("F16", 20.0, 800),   # depth and other figures
-    ("F30", 32.0, 800),   # your depth
+    ("F13", 13, 800),   # level tags, names under flags
+    ("F14", 14, 600),   # secondary text
+    ("F14B", 14, 700),  # key labels, chips
+    ("F15", 15, 600),   # values and notes beside rows
+    ("F15B", 15, 700),  # quiz answers, tabs
+    ("F17B", 17, 700),  # list rows
+    ("F19B", 19, 700),  # larger rows, inputs
+    ("F22", 22, 800),   # screen titles
+    ("F26", 26, 800),   # headlines and figures
+    ("F31", 31, 800),   # a flashcard's name
+    ("F50", 50, 800),   # the clock and your depth: digits only
 ]
-WEIGHTS = {500: "500Medium", 600: "600SemiBold", 700: "700Bold", 800: "800ExtraBold"}
+WEIGHTS = {600: "600SemiBold", 700: "700Bold", 800: "800ExtraBold"}
+DIGITS = "0123456789:.% -"
+# Big letters are placed to half a pixel rather than a quarter, which saves flash.
+FINE_UP_TO = 19
 
 # ASCII, Latin-1, Latin Extended-A, and the other marks and letters the app's data uses.
 CODEPOINTS = sorted(set(range(32, 127)) | set(range(160, 384)) | {
     0x0218, 0x0219, 0x021A, 0x021B, 0x02BB, 0x02BC, 0x1E25, 0x1E29, 0x1E63, 0x1E92, 0x1EA1, 0x1EC5,
-    0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2116, 0x2192,
+    0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2116, 0x2192, 0x2191, 0x203A,
 })
 # Letters names use that Bricolage lacks, each drawn as one that looks the same.
 LOOKALIKES = {0x0163: 0x021B, 0x02BB: 0x2018, 0x02BC: 0x2019}
-GAMMA = 0.8      # below 1 thickens the anti-aliasing, so thin strokes don't wash out
-SHARPEN = 1.2    # raises its contrast
+GAMMA = 0.9      # below 1 thickens the anti-aliasing, so thin strokes don't wash out
+SHARPEN = 1.15   # raises its contrast
 SCALE = 8        # glyphs are drawn this many times larger, then averaged down
 PHASES = 4       # each glyph at four quarter-pixel positions, for even letter spacing
 
@@ -104,7 +108,7 @@ def main():
             mask = big.getmask(c)
             return ord(c) > 160 and (bytes(mask), mask.getbbox()) == missing
 
-        for cp in CODEPOINTS:
+        for cp in ([ord(c) for c in sorted(DIGITS)] if name == "F50" else CODEPOINTS):
             char = chr(cp)
             if lacks(char) and cp in LOOKALIKES:
                 char = chr(LOOKALIKES[cp])
@@ -113,6 +117,9 @@ def main():
             advance = round(big.getlength(char) / SCALE * 4)
             phases = []
             for phase in range(PHASES):
+                if size > FINE_UP_TO and phase % 2:
+                    phases.append(phases[-1])
+                    continue
                 left, top, width, height, data = glyph(big, char, stretch, phase)
                 phases.append(f"{{{len(bitmap)},{left},{top},{width},{height}}}")
                 bitmap += data

@@ -123,23 +123,32 @@ def write_png(out: Path, width: int, height: int, rows: list):
 
 
 def screenshot(device: Device, out: Path):
-    device.send("shot")
-    device.expect("SHOT")
-    want, data = 240 * 135 * 2, b""
-    end = time.time() + 15
-    while len(data) < want and time.time() < end:
-        data += device.port.read(want - len(data))
-    if len(data) < want:
+    want = 320 * 240 * 2
+    # The board's USB drops a few bytes now and then, so ask again for a short picture.
+    for attempt in range(4):
+        time.sleep(0.3)
+        device.port.reset_input_buffer()
+        device.send("shot")
+        device.expect("SHOT")
+        data, last = b"", time.time()
+        while len(data) < want and time.time() - last < 2:
+            got = device.port.read(min(want - len(data), device.port.in_waiting or 1))
+            if got:
+                data, last = data + got, time.time()
+        if len(data) == want:
+            break
+        print(f"got {len(data)} of {want} bytes, asking again")
+    else:
         sys.exit("The picture was cut short")
     rows = []
-    for y in range(135):
+    for y in range(240):
         row = b""
-        for x in range(240):
-            i = (y * 240 + x) * 2
+        for x in range(320):
+            i = (y * 320 + x) * 2
             c = data[i] | (data[i + 1] << 8)
-            row += bytes(((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31)) * 4
-        rows += [row] * 4  # four times the size, to read easily
-    write_png(out, 960, 540, rows)
+            row += bytes(((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31)) * 2
+        rows += [row] * 2  # twice the size, to read easily
+    write_png(out, 640, 480, rows)
 
 
 def main():

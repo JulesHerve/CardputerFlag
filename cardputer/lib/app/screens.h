@@ -59,6 +59,7 @@ struct TextField {
     return false;
   }
 };
+/** A text box, with a cursor after what's been typed. */
 void drawField(App& app, const std::string& text, const std::string& placeholder, int x, int y, int w, int h,
                bool secret = false);
 

@@ -51,9 +51,8 @@ class SettingsScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawTitle(app, "Settings");
-    int battery = app.platform.battery();
-    if (battery >= 0) c.text(F7, "Battery " + std::to_string(battery) + "%", 233, 13, app.colors.text2, Align::Right);
+    const int battery = app.platform.battery();
+    drawTitle(app, "Settings", battery >= 0 ? "Battery " + std::to_string(battery) + "%" : "");
     Settings& s = app.store.settings;
     std::string zone = s.timeZone;
     for (const auto& z : kZones)
@@ -63,7 +62,7 @@ class SettingsScreen : public ListScreen {
     std::pair<std::string, std::string> rows[] = {
         {"Appearance", s.dark ? "Dark" : "Light"},
         {"Sound", s.sound ? "On" : "Off"},
-        {"Small screen", s.keyGuide ? "Key guide" : "Same as big"},
+        {"Key hints", s.keyHints ? "On" : "Off"},
         {"Brightness", std::to_string((s.brightness * 100 + 127) / 255) + "%"},
         {"Idle screen", s.idleMinutes ? "after " + std::to_string(s.idleMinutes) + " min" : "Off"},
         {"Wi-Fi clock", network.empty() ? "" : network},
@@ -72,22 +71,20 @@ class SettingsScreen : public ListScreen {
         {"Achievements", ""},
         {"Flag data", "version " + app.sd.source()},
     };
-    const int visible = 6, count = kRows;
+    const int visible = (app.bottom() - 41) / 33, count = kRows;
     first_ = scrollFor(selected_, first_, visible, count);
     for (int row = 0; row < visible && first_ + row < count; row++) {
-      int i = first_ + row, y = 19 + row * 16;
-      bool on = i == selected_;
-      if (on) c.round(6, y, 228, 15, 4, app.colors.tint);
-      uint16_t text = on ? app.colors.onTint : app.colors.text;
-      int w = c.textFit(F9B, rows[i].first, 11, y + 11, text, 140);
-      c.textFit(F7, rows[i].second, 228, y + 11, on ? app.colors.onTint : app.colors.text2, 208 - w, Align::Right);
+      const int i = first_ + row, y = 41 + row * 33;
+      const bool on = i == selected_;
+      drawRow(app, y, 32, on);
+      const int w = c.textFit(F17B, rows[i].first, 12, y + 22, on ? app.colors.onTint : app.colors.text, 180);
+      c.textFit(F15, rows[i].second, 308, y + 21, on ? app.colors.onTint : app.colors.text2, 284 - w, Align::Right);
     }
-    drawScrollMarks(app, first_, visible, count, 20, 114);
-    drawHints(app, {{"; .", "move"}, {"ok", "change"}, {"`", "back"}});
+    drawScrollMarks(app, first_, visible, count, 42, app.bottom() - 6);
   }
 
   void key(const KeyEvent& e) override;
-  Guide guide() override { return {"Settings", {{"; .", "choose"}, {"ok", "change"}, {", /", "adjust"}, {"`", "back"}}}; }
+  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "change"}, {", /", "adjust"}, {"`", "back"}}; }
 
  private:
   static constexpr int kRows = 10;
@@ -107,20 +104,18 @@ class ClockScreen : public Screen {
     const std::string values[] = {std::to_string(t_.day), kMonths[t_.month - 1], std::to_string(t_.year),
                                   pad(t_.hour), pad(t_.minute)};
     const char* labels[] = {"Day", "Month", "Year", "Hour", "Minute"};
-    const int xs[] = {24, 70, 122, 176, 214};
-    const int ws[] = {34, 44, 46, 32, 32};
+    const int xs[] = {6, 64, 130, 203, 261};
+    const int ws[] = {53, 61, 68, 53, 53};
     for (int i = 0; i < 5; i++) {
-      c.text(F6, labels[i], xs[i], 45, app.colors.text2, Align::Center);
-      c.round(xs[i] - ws[i] / 2, 50, ws[i], 24, 5, i == field_ ? app.colors.tint : app.colors.card);
-      c.text(F11B, values[i], xs[i], 66, i == field_ ? app.colors.onTint : app.colors.text, Align::Center);
+      const bool on = i == field_;
+      c.text(F14, labels[i], xs[i] + ws[i] / 2, 66, app.colors.text2, Align::Center);
+      c.round(xs[i], 74, ws[i], 50, 9, on ? app.colors.tint : app.colors.card);
+      c.text(F19B, values[i], xs[i] + ws[i] / 2, 106, on ? app.colors.onTint : app.colors.text, Align::Center);
     }
-    c.text(F9B, shortDate(t_), 120, 96, app.colors.text, Align::Center);
-    drawHints(app, {{", /", "field"}, {"; .", "change"}, {"ok", "set"}, {"`", "back"}});
+    c.text(F22, shortDate(t_), 160, 165, app.colors.text, Align::Center);
   }
 
-  Guide guide() override {
-    return {"Date and time", {{", /", "field"}, {"; .", "change"}, {"ok", "set"}, {"`", "back"}}};
-  }
+  std::vector<Hint> hints() override { return {{", /", "field"}, {"; .", "change"}, {"ok", "set"}, {"`", "back"}}; }
 
   void key(const KeyEvent& e) override {
     if (e.key == Key::Back) app.pop();
@@ -172,38 +167,35 @@ class WifiScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawTitle(app, "Set clock over Wi-Fi");
+    drawTitle(app, state_ == State::Password ? "Wi-Fi password" : "Set clock over Wi-Fi");
     if (state_ == State::Start || state_ == State::Scanning) {
-      c.text(F9B, "Looking for networks…", 120, 66, app.colors.text2, Align::Center);
+      c.text(F19B, "Looking for networks…", 160, 122, app.colors.text2, Align::Center);
     } else if (state_ == State::Connecting) {
-      c.text(F9B, "Connecting…", 120, 66, app.colors.text2, Align::Center);
+      c.text(F19B, "Connecting…", 160, 122, app.colors.text2, Align::Center);
     } else if (state_ == State::Password) {
-      c.textFit(F7, "Password for " + ssid_, 8, 34, app.colors.text2, 224);
-      drawField(app, field_.text, "", 6, 40, 228, 18);
-      int y = 76;
-      for (const auto& l : c.wrap(F6, "The password stays on this device, not on the SD card.", 224))
-        c.text(F6, l, 8, y + 2, app.colors.text2), y += 12;
-      drawHints(app, {{"ok", "connect"}, {"del", "erase"}, {"`", "back"}});
+      c.textFit(F15B, "For " + ssid_, 12, 58, app.colors.text2, 296);
+      drawField(app, field_.text, "", 6, 66, 308, 38);
+      int y = 130;
+      for (const auto& l : c.wrap(F15, "The password stays on this device, not on the SD card.", 290))
+        c.text(F15, l, 12, y, app.colors.text2), y += 22;
     } else {
-      const int visible = 5, count = int(networks_.size());
+      const int visible = (app.bottom() - 42 + 2) / 44, count = int(networks_.size());
       first_ = scrollFor(selected_, first_, visible, count);
       for (int row = 0; row < visible && first_ + row < count; row++) {
-        int i = first_ + row, y = 19 + row * 19;
-        bool on = i == selected_;
-        if (on) c.round(6, y, 228, 18, 4, app.colors.tint);
-        c.textFit(F9B, networks_[i], 12, y + 12, on ? app.colors.onTint : app.colors.text, 214);
+        const int i = first_ + row, y = 42 + row * 44;
+        const bool on = i == selected_;
+        drawRow(app, y, 42, on);
+        c.textFit(F19B, networks_[i], 12, y + 28, on ? app.colors.onTint : app.colors.text, 296);
       }
-      if (!count) c.text(F9B, "No networks found", 120, 60, app.colors.text2, Align::Center);
-      drawScrollMarks(app, first_, visible, count, 20, 112);
-      drawHints(app, {{"; .", "move"}, {"ok", "choose"}, {"R", "rescan"}, {"`", "back"}});
+      if (!count) c.text(F19B, "No networks found", 160, 122, app.colors.text2, Align::Center);
+      drawScrollMarks(app, first_, visible, count, 44, app.bottom() - 4);
     }
   }
 
-  Guide guide() override {
-    if (state_ == State::Password)
-      return {"Password", {{"a-z", "type"}, {"ok", "connect"}, {"del", "erase"}, {"`", "back"}}};
-    if (state_ == State::List) return {"Wi-Fi", {{"; .", "choose"}, {"ok", "join"}, {"R", "rescan"}, {"`", "back"}}};
-    return {"Wi-Fi", {{"`", "back"}}};
+  std::vector<Hint> hints() override {
+    if (state_ == State::Password) return {{"a-z", "type"}, {"ok", "connect"}, {"del", "erase"}, {"`", "back"}};
+    if (state_ == State::List) return {{"; .", "choose"}, {"ok", "join"}, {"R", "rescan"}, {"`", "back"}};
+    return {{"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -266,7 +258,7 @@ void SettingsScreen::key(const KeyEvent& e) {
       if (s.sound) app.platform.beep(Beep::Key);
       break;
     case 2:
-      s.keyGuide = !s.keyGuide;
+      s.keyHints = !s.keyHints;
       break;
     case 3: {
       static const int levels[] = {40, 90, 140, 200, 255};
@@ -320,18 +312,20 @@ class IdleScreen : public Screen {
   void draw(Canvas& c) override {
     c.clear(kSable);
     if (flag_ >= 0) {
-      drawFieldCard(app, flag_, 6, 6, 108, 100, 92, 68);
-      const FlagInfo info = app.flag(flag_);
-      c.textFit(F9B, info.name, 60, 122, kPaper, 108, Align::Center);
+      drawFieldCard(app, flag_, 8, 30, 150, 150, 134, 92);
+      const std::string& name = app.flag(flag_).name;
+      const Font& font = c.width(F22, name) <= 152 ? F22 : F17B;
+      c.textFit(font, name, 83, 204, kPaper, 152, Align::Center);
     }
-    const int x = 176;
+    constexpr int x = 239;
+    const uint16_t soft = rgb(0xBDBDBD);
     if (app.platform.clockSet()) {
-      LocalTime t = app.localNow();
-      c.text(F30, clockText(t), x, 54, kPaper, Align::Center);
-      c.text(F9B, shortDate(t), x, 70, kGrey500, Align::Center);
+      const LocalTime t = app.localNow();
+      c.text(F50, clockText(t), x, 96, kPaper, Align::Center);
+      c.text(F19B, shortDate(t), x, 123, soft, Align::Center);
     }
-    if (favourite_) c.text(F6, "A favourite", x, 100, kGrey500, Align::Center);
-    c.text(F6, "Press any key", x, 122, kGrey700, Align::Center);
+    if (favourite_) c.text(F15B, "A favourite", x, 160, soft, Align::Center);
+    c.text(F15, "Press any key", x, 181, soft, Align::Center);
   }
 
   void key(const KeyEvent&) override {}
@@ -347,10 +341,18 @@ class MessageScreen : public Screen {
       : Screen(app), title_(std::move(title)), body_(std::move(body)) {}
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    c.text(F13, title_, 120, 40, app.colors.text, Align::Center);
-    int y = 62;
-    for (const auto& l : c.wrap(F9B, body_, 216)) c.text(F9B, l, 120, y, app.colors.text2, Align::Center), y += 12;
+    c.text(F26, title_, 160, 89, app.colors.text, Align::Center);
+    // The first sentence says what's wrong; the rest, what to do about it.
+    const size_t stop = body_.find(". ");
+    const std::string problem = stop == std::string::npos ? body_ : body_.substr(0, stop + 1);
+    int y = 121;
+    for (const auto& l : c.wrap(F19B, problem, 296)) c.text(F19B, l, 160, y, app.colors.text, Align::Center), y += 24;
+    y += 7;
+    if (stop != std::string::npos)
+      for (const auto& l : c.wrap(F17B, body_.substr(stop + 2), 290))
+        c.text(F17B, l, 160, y, app.colors.text2, Align::Center), y += 22;
   }
+
   void key(const KeyEvent&) override {}
 
  private:
