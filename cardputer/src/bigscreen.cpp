@@ -11,8 +11,8 @@ namespace {
 constexpr int kSck = 40, kMosi = 14, kMiso = 39;  // the card's bus; MISO is the card's alone
 constexpr int kCs = 5, kReset = 3, kDc = 6, kLed = 4;
 
-constexpr int kWide = 320, kHigh = 180, kTop = (240 - kHigh) / 2;
-static_assert(fh::kWidth * 4 == kWide * 3 && fh::kHeight * 4 == kHigh * 3, "the scaling is 3 to 4");
+constexpr int kWide = 320, kScreenHigh = 240;
+static_assert(fh::kWidth * 4 == kWide * 3 && fh::kHeight % 3 == 0 && fh::kGuideRows % 3 == 0, "the scaling is 3 to 4");
 
 // M5GFX has no driver for the ILI9341, only its ILI9342 sibling.
 struct Panel_ILI9341 : lgfx::Panel_LCD {
@@ -122,19 +122,22 @@ void begin() {
   screen.setBrightness(100);
 }
 
-void show(const uint16_t* canvas) {
+void show(const uint16_t* canvas, int rows) {
   // Rows go out four at a time, one buffer filling while the other is sent.
   static uint16_t strip[2][kWide * 4];
   static uint32_t line[fh::kWidth];
   static int32_t above = -1, below = -1;
+  static int shown = 0;
+  const int high = rows * 4 / 3, margin = (kScreenHigh - high) / 2;
+  if (rows != shown) shown = rows, above = below = -1;
 
   screen.startWrite();
-  uint16_t top = canvas[0], bottom = canvas[fh::kWidth * (fh::kHeight - 1)];
-  if (top != above) screen.fillRect(0, 0, kWide, kTop, above = top);
-  if (bottom != below) screen.fillRect(0, kTop + kHigh, kWide, kTop, below = bottom);
+  uint16_t top = canvas[0], bottom = canvas[fh::kWidth * (rows - 1)];
+  if (top != above) screen.fillRect(0, 0, kWide, margin, above = top);
+  if (bottom != below) screen.fillRect(0, margin + high, kWide, kScreenHigh - margin - high, below = bottom);
 
-  screen.setAddrWindow(0, kTop, kWide, kHigh);
-  for (int group = 0; group < fh::kHeight / 3; ++group) {
+  screen.setAddrWindow(0, margin, kWide, high);
+  for (int group = 0; group < rows / 3; ++group) {
     const uint16_t* row = canvas + group * 3 * fh::kWidth;
     uint16_t* out = strip[group & 1];
     for (int k = 0; k < 4; ++k) {

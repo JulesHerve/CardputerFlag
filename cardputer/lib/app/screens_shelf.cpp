@@ -1,4 +1,4 @@
-// Favourites, achievements and the two tabs still to come.
+// The Favourites tab and achievements.
 #include <algorithm>
 
 #include "matcher.h"
@@ -86,6 +86,12 @@ class FlagsScreen : public ListScreen {
     else drawHints(app, {{"ok", "open"}, {"`", "back"}});
   }
 
+  Guide guide() override {
+    if (favourites_)
+      return {"Favourites", {{"; . , /", "move"}, {"ok", "open"}, {"1-5", "level"}, {"0", "all"}, {"`", "back"}}};
+    return {"Rarest", {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}}};
+  }
+
   void key(const KeyEvent& e) override {
     int count = int(flags_.size());
     if (e.key == Key::Back) app.pop();
@@ -130,6 +136,8 @@ class DepthScreen : public Screen {
     drawHints(app, {{"`", "back"}});
   }
 
+  Guide guide() override { return {"By depth", {{"`", "back"}}}; }
+
   void key(const KeyEvent& e) override {
     if (e.key == Key::Back) app.pop();
   }
@@ -146,15 +154,15 @@ class AchievementsScreen : public ListScreen {
     for (const auto& group : achievementGroups())
       for (const char* id : group.ids)
         for (const auto& a : achievements())
-          if (std::string(a.id) == id) rows_.push_back({&a, &group});
+          if (std::string(a.id) == id && std::string(id).rfind("daily-", 0) != 0) rows_.push_back({&a, &group});
   }
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
     int flying = 0;
-    for (const auto& a : achievements()) flying += a.value(stats_) >= a.goal;
+    for (const auto& row : rows_) flying += row.first->value(stats_) >= row.first->goal;
     drawTitle(app, "Achievements", 130);
-    c.text(F7, std::to_string(flying) + " of " + std::to_string(achievements().size()) + " flying", 233, 13, app.colors.text2,
+    c.text(F7, std::to_string(flying) + " of " + std::to_string(rows_.size()) + " flying", 233, 13, app.colors.text2,
            Align::Right);
     const int visible = 4, count = int(rows_.size());
     first_ = scrollFor(selected_, first_, visible, count);
@@ -180,7 +188,9 @@ class AchievementsScreen : public ListScreen {
     if (count) {
       const Achievement& a = *rows_[selected_].first;
       int line = 102;
-      for (const auto& l : c.wrap(F7B, std::string(rows_[selected_].second->title) + " · " + a.detail, 232)) {
+      const AchievementGroup& of = *rows_[selected_].second;
+      const std::string heading = std::string(of.id) == "streaks" ? "Streaks" : of.title;
+      for (const auto& l : c.wrap(F7B, heading + " · " + a.detail, 232)) {
         if (line > 115) break;
         c.text(F7B, l, 120, line, app.colors.text, Align::Center), line += 12;
       }
@@ -188,6 +198,8 @@ class AchievementsScreen : public ListScreen {
     drawScrollMarks(app, first_, visible, count, 20, 90);
     drawHints(app, {{"; .", "move"}, {"`", "back"}});
   }
+
+  Guide guide() override { return {"Achievements", {{"; .", "scroll"}, {"`", "back"}}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(rows_.size()))) return;
@@ -204,7 +216,7 @@ class AchievementsScreen : public ListScreen {
 class ShelfScreen : public Screen {
  public:
   explicit ShelfScreen(App& app) : Screen(app) { resume(); }
-  int tab() const override { return 2; }
+  int tab() const override { return 1; }
   void resume() override { flags_ = shelfFlags(app.store); }
 
   void draw(Canvas& c) override {
@@ -248,7 +260,12 @@ class ShelfScreen : public Screen {
     x = 108;
     x += drawPill(app, x, 99, "A Awards", false, F7B, 15, 5) + 4;
     drawPill(app, x, 99, "R Rarest", false, F7B, 15, 5);
-    drawTabBar(app, 3);
+    drawTabBar(app, 1);
+  }
+
+  Guide guide() override {
+    return {"Favourites",
+            {{"U", "unfold"}, {"D", "depth"}, {"A", "awards"}, {"R", "rarest"}, {"S", "share"}, {"0", "settings"}}};
   }
 
   void key(const KeyEvent& e) override {
@@ -275,11 +292,9 @@ void openAchievements(App& app) { app.open<AchievementsScreen>(); }
 std::unique_ptr<Screen> makeTab(App& app, int tab) {
   switch (tab) {
     case 1:
-      return makeLearnTab(app);
-    case 2:
       return makeShelfTab(app);
     default:
-      return makeTodayTab(app);
+      return makeLearnTab(app);
   }
 }
 

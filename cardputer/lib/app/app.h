@@ -23,6 +23,20 @@ class App;
 
 enum class TextMode { None, Name, Raw };
 
+struct Hint {
+  const char* key;
+  const char* label;
+};
+
+/** What the small screen lists: the keys that work on the screen shown. */
+struct Guide {
+  const char* title = "";
+  std::vector<Hint> keys;
+};
+
+/** While the small screen is the key guide, the big one shows this many rows: no bars. */
+constexpr int kGuideRows = 120;
+
 class Screen {
  public:
   explicit Screen(App& app) : app(app) {}
@@ -32,8 +46,10 @@ class Screen {
   /** While typing, letters are text: no letter or number shortcuts. */
   virtual TextMode textMode() const { return TextMode::None; }
   virtual void tick() {}
-  /** 0-4 for the five tab screens, where 1-5 switch tabs. */
+  /** 0 or 1 for the two tab screens, where 1 and 2 switch tabs. */
   virtual int tab() const { return -1; }
+  /** No keys: the small screen shows a copy of the big one. */
+  virtual Guide guide() { return {}; }
   /** Shown again after a screen above it closed. */
   virtual void resume() {}
   /** Another screen is opening over this one: free what resume() can read back. */
@@ -76,6 +92,10 @@ class App {
   void show();
   void toast(const std::string& message, uint32_t ms = 2200);
   void applySettings();
+  /** Switches the small screen between the key guide and a copy of the big one. */
+  void toggleSmallScreen();
+  /** True while the keys are on the small screen, so screens leave their bars out. */
+  bool guiding() const { return guiding_; }
 
   int today();
   LocalTime localNow() { return platform.localTime(platform.now()); }
@@ -133,9 +153,11 @@ class App {
   uint32_t toastUntil_ = 0, lastKey_ = 0;
   bool dirty_ = true, asleep_ = false;
   int lastMinute_ = -1;
+  bool guiding_ = false;
+  std::string shownGuide_;  // what the small screen holds, to redraw it only on a change
 };
 
-/** The tab screens: 0 Today, 1 Learn, 2 Favourites. */
+/** The tab screens: 0 Learn, 1 Favourites. */
 std::unique_ptr<Screen> makeTab(App& app, int tab);
 std::unique_ptr<Screen> makeIdle(App& app);
 std::unique_ptr<Screen> makeMessage(App& app, const std::string& title, const std::string& body);

@@ -10,9 +10,10 @@ namespace bigscreen {
 
 void begin();
 
-// Draws the app's 240x135 RGB565 canvas across the screen's width (320x180),
-// with a bar above and below in the colour of the canvas's left edge there.
-void show(const uint16_t* canvas);
+// Draws the top `rows` (a multiple of 3) of the app's 240 wide RGB565 canvas across
+// the screen's width, centred, with a bar above and below in the colour of the
+// canvas's left edge there.
+void show(const uint16_t* canvas, int rows);
 
 void brightness(int level);  // 0 to 255
 

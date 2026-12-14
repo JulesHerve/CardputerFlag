@@ -12,7 +12,6 @@ namespace fh {
 /** Which packs can be studied. Purchases can't be read until pairing (milestone 5). */
 bool isUnlocked(const PackInfo& pack);
 
-std::unique_ptr<Screen> makeTodayTab(App& app);
 std::unique_ptr<Screen> makeLearnTab(App& app);
 std::unique_ptr<Screen> makeShelfTab(App& app);
 
@@ -21,11 +20,9 @@ void openFlag(App& app, int pack, int region);
 /** A flag's page from its image alone (search, favourites, lookalikes). */
 void openFlagByImage(App& app, int flag);
 void openSettings(App& app);
-void openDaily(App& app);
 void openQuizSetup(App& app, int pack);
 void openStudy(App& app, int pack);
 void openAchievements(App& app);
-void openNiches(App& app);
 
 /** ok runs `action` and closes; ` cancels. */
 void openConfirm(App& app, const std::string& title, const std::string& body, std::function<void()> action);

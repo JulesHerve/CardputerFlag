@@ -3,9 +3,9 @@
 The phone app in `flaggapp/`, on an M5Stack Cardputer ADV. The app there is the source of
 truth: its logic is ported to C++ and tested against the TypeScript.
 
-Done: the card export, Today, Learn, packs, flag pages, search, every quiz mode, flashcards,
-the sprint, progress, favourites and achievements. The phone app's Atlas and Friends tabs are
-left out.
+It has two tabs, Learn and Favourites: packs, flag pages, search, every quiz mode,
+flashcards, the sprint, progress and achievements. The phone app's Today (flag of the day,
+daily challenge, niches), Atlas and Friends are left out.
 
 ## Setting it up
 
@@ -24,8 +24,9 @@ Without a card reader, `python tools/device.py --port COM3 card` copies the data
 
 ## The big screen
 
-An ILI9341 2.8" 240x320 SPI module on the 14-pin header shows the app 320x180, with a bar
-above and below. The small screen shows the same picture. Touch is not used.
+An ILI9341 2.8" 240x320 SPI module on the 14-pin header shows the app, 320 wide. The small
+screen lists the keys that work on whatever the big one shows. Press `G0`, or change "Small
+screen" in settings, to make the small one copy the big one instead. Touch is not used.
 
 | Display pin | Cardputer ADV (header pin) |
 | --- | --- |
@@ -46,13 +47,13 @@ It shares SCK and MOSI with the microSD card. The driver and pins are in
 
 | Key | Does |
 | --- | --- |
-| `1`-`3` | Today, Learn, Favourites |
+| `1` `2` | Learn, Favourites |
 | `;` `.` / `,` `/` | up, down / left, right |
 | `ok` | select |
 | `` ` `` | back |
-| `0` | settings (from any tab): light or dark, sound on or off (off unless switched on), brightness, idle screen, clock, time zone |
-| `.` | your niches (on Today); `N` chooses them |
+| `0` | settings (from any tab): light or dark, sound on or off (off unless switched on), small screen, brightness, idle screen, clock, time zone |
 | `/` | search (on Learn) |
+| `G0` | small screen: key guide or a copy of the big one |
 | `F` `S` | favourite, save a picture to `/fh/share` |
 | `L` `P` | lookalikes, packs (on a flag page) |
 | `O` `I` `R` | sort, invert, reset progress (on a pack) |
@@ -64,7 +65,7 @@ It shares SCK and MOSI with the microSD card. The driver and pins are in
 While a text box has the cursor, letters are text. Hold `fn` to use the arrows there.
 
 The clock has no battery of its own: set it under settings, by hand or over Wi-Fi (the
-password is stored on the device, never on the card). Streaks and the flag of the day need it.
+password is stored on the device, never on the card). Quizzes and flashcards ask for it.
 
 `sd/fh` is in this repo as built, so step 1 is only needed after the app's flags change.
 `SPEC.md` is the original build brief.

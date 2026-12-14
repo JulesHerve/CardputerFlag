@@ -155,10 +155,14 @@ struct DevicePlatform : fh::Platform {
     tzset();
   }
 
-  void present(const fh::Canvas& canvas) override {
+  void presentGuide(const fh::Canvas& canvas) override {
     M5Cardputer.Display.pushImage(0, 0, fh::kWidth, fh::kHeight,
                                   reinterpret_cast<const lgfx::rgb565_t*>(canvas.data()));
-    bigscreen::show(canvas.data());
+  }
+
+  void present(const fh::Canvas& canvas, bool mirror) override {
+    if (mirror) presentGuide(canvas);
+    bigscreen::show(canvas.data(), mirror ? fh::kHeight : fh::kGuideRows);
   }
 
   void tone(float frequency, int ms, bool first) { M5Cardputer.Speaker.tone(frequency, ms, 0, first); }
@@ -594,6 +598,8 @@ void setup() {
 
 void loop() {
   readKeyboard();
+  // The G0 button swaps what the small screen shows, so it can stand in for the big one.
+  if (M5.BtnA.wasPressed()) app->toggleSmallScreen();
   readSerial();
   if (platform.stepSync() > 0 && !touched) app->showTab(0);
   app->loop();

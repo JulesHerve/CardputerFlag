@@ -41,7 +41,7 @@ std::string countLabel(int n, const char* one) { return formatCount(n) + " " + o
 class LearnScreen : public ListScreen {
  public:
   explicit LearnScreen(App& app) : ListScreen(app), categories_(app.sd.categories()) { resume(); }
-  int tab() const override { return 1; }
+  int tab() const override { return 0; }
 
   void resume() override {
     learned_.clear();
@@ -78,7 +78,11 @@ class LearnScreen : public ListScreen {
       if (learned_[i] > 0) c.fill(44, y + 15, std::max(2, int(160 * learned_[i])), 1, on ? app.colors.onTint : app.colors.tint);
     }
     drawScrollMarks(app, first_, visible, count, 20, 103);
-    drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"1-3", "tabs"}, {"0", "settings"}});
+    drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"2", "favourites"}, {"0", "settings"}});
+  }
+
+  Guide guide() override {
+    return {"Learn", {{"; .", "choose"}, {"ok", "open"}, {"/", "search"}, {"0", "settings"}}};
   }
 
   void key(const KeyEvent& e) override;
@@ -134,6 +138,8 @@ class CategoryScreen : public ListScreen {
     drawHints(app, {{";", "up"}, {".", "down"}, {"ok", "open"}, {"`", "back"}});
   }
 
+  Guide guide() override { return {"Packs", {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}}; }
+
   void key(const KeyEvent& e) override {
     if (move(e, int(category_.packs.size()))) return;
     if (e.key == Key::Back) app.pop();
@@ -178,6 +184,10 @@ class SearchScreen : public ListScreen {
              app.colors.text2, Align::Center);
     drawScrollMarks(app, first_, visible, count, 23, 112);
     drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"`", "back"}});
+  }
+
+  Guide guide() override {
+    return {"Search", {{"a-z", "type"}, {"; .", "choose"}, {"ok", "open"}, {"del", "erase"}, {"`", "back"}}};
   }
 
   void key(const KeyEvent& e) override {
@@ -309,6 +319,12 @@ class PackScreen : public Screen {
     drawHints(app, {{", /", "move"}, {"ok", focus_ >= 0 ? "open" : isUnlocked(info_) ? "learn" : "locked"}, {"I", "invert"}, {"`", "back"}});
   }
 
+  Guide guide() override {
+    const char* ok = focus_ >= 0 ? "open" : isUnlocked(info_) ? "learn" : "locked";
+    return {"Pack",
+            {{", /", "flag"}, {"; .", "row"}, {"ok", ok}, {"O", "sort"}, {"I", "reverse"}, {"R", "reset"}, {"`", "back"}}};
+  }
+
   void key(const KeyEvent& e) override {
     const int count = int(order_.size());
     switch (e.key) {
@@ -418,6 +434,8 @@ class GridScreen : public ListScreen {
     drawHints(app, {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}});
   }
 
+  Guide guide() override { return {"Lookalikes", {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}}}; }
+
   void key(const KeyEvent& e) override {
     int n = std::min(4, int(flags_.size()));
     if (e.key == Key::Back) app.pop();
@@ -449,6 +467,8 @@ class PackListScreen : public ListScreen {
     drawScrollMarks(app, first_, visible, count, 20, 112);
     drawHints(app, {{";", "up"}, {".", "down"}, {"ok", "open"}, {"`", "back"}});
   }
+
+  Guide guide() override { return {"Its packs", {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}}; }
 
   void key(const KeyEvent& e) override {
     if (move(e, int(packs_.size()))) return;
@@ -489,6 +509,11 @@ class FlagScreen : public Screen {
       const std::string at = "more " + std::to_string(page_) + "/" + std::to_string(pages_);
       drawHints(app, {{";", "up"}, {".", at.c_str()}, {"F", "favourite"}, {"`", "back"}});
     }
+  }
+
+  Guide guide() override {
+    return {"Flag",
+            {{"F", "favourite"}, {"L", "alikes"}, {"P", "packs"}, {"S", "share"}, {"; .", "more"}, {"`", "back"}}};
   }
 
   void key(const KeyEvent& e) override {
@@ -626,6 +651,8 @@ class ConfirmScreen : public Screen {
     for (const auto& line : c.wrap(F7, body_, 224)) c.text(F7, line, 120, y, app.colors.text2, Align::Center), y += 14;
     drawHints(app, {{"ok", "yes"}, {"`", "cancel"}});
   }
+
+  Guide guide() override { return {"Are you sure?", {{"ok", "yes"}, {"`", "cancel"}}}; }
 
   void key(const KeyEvent& e) override {
     if (e.key == Key::Ok) {

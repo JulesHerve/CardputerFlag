@@ -10,14 +10,11 @@ namespace fh {
 
 constexpr int kBarTop = 118;  // the tab bar or key hints start here
 
-struct Hint {
-  const char* key;
-  const char* label;
-};
-
 void drawBacktick(App& app, int x, int y, uint16_t color);
 void drawTabBar(App& app, int active);
 void drawHints(App& app, const std::vector<Hint>& hints);
+/** The small screen's page: the tabs or the screen's name, then each key in large text. */
+void drawKeyGuide(App& app, const Guide& guide, int tab);
 void drawTitle(App& app, const std::string& title, int maxWidth = 226);
 /** The quiz-style header: close mark on the left. */
 void drawClose(App& app, const std::string& after = "");

@@ -70,7 +70,7 @@ class ResultsScreen : public ListScreen {
       c.text(F6, labels[i], x + 37, 45, app.colors.text2, Align::Center);
     }
     // The daily challenge's nichest answer takes the place of the list's heading.
-    std::string heading = !nichest_.empty() ? "Nichest: " + nichest_ : rows_.empty() ? "" : pack_ < 0 ? "Today's flags" : "Review these";
+    std::string heading = !nichest_.empty() ? "Nichest: " + nichest_ : rows_.empty() ? "" : "Review these";
     int y = 62;
     if (!heading.empty()) c.textFit(F6B, heading, 8, y, app.colors.text2, 224);
     if (rows_.empty()) {
@@ -92,8 +92,11 @@ class ResultsScreen : public ListScreen {
       }
       drawScrollMarks(app, first_, visible, count, y + 3, 115);
     }
-    if (config_.isDaily) drawHints(app, {{"; .", "move"}, {"ok", "flag page"}, {"`", "done"}});
-    else drawHints(app, {{"A", "play again"}, {"ok", "flag page"}, {"`", "done"}});
+    drawHints(app, {{"A", "play again"}, {"ok", "flag page"}, {"`", "done"}});
+  }
+
+  Guide guide() override {
+    return {"Results", {{"; .", "choose"}, {"ok", "flag"}, {"A", "again"}, {"`", "done"}}};
   }
 
   void key(const KeyEvent& e) override {
@@ -101,7 +104,7 @@ class ResultsScreen : public ListScreen {
     if (e.key == Key::Back) app.pop();
     else if (e.key == Key::Ok && !rows_.empty()) openFlag(app, rows_[selected_].pack, rows_[selected_].region);
     else if (e.key == Key::Ok) app.pop();
-    else if (e.key == Key::Char && e.ch == 'a' && !config_.isDaily) startRound(app, packRound(app, pack_), config_, true);
+    else if (e.key == Key::Char && e.ch == 'a') startRound(app, packRound(app, pack_), config_, true);
   }
 
  private:
@@ -174,6 +177,29 @@ class QuizScreen : public Screen {
       case Mode::FindOnMap:
         drawMap(c, *q);
         break;
+    }
+  }
+
+  Guide guide() override {
+    if (finished_ || !quiz_.current()) return {};
+    const Mode mode = quiz_.config().mode;
+    if (quiz_.outcome.kind != OutcomeKind::None) {
+      if (mode == Mode::FindOnMap)
+        return {"Answered", {{"ok", "next"}, {"F", "favourite"}, {"; . , /", "move"}, {"+ -", "zoom"}, {"`", "close"}}};
+      return {"Answered", {{"ok", "next"}, {"F", "favourite"}, {"`", "close"}}};
+    }
+    switch (mode) {
+      case Mode::TypeName:
+        return {"Type the name",
+                {{"a-z", "type"}, {"ok", "check"}, {"tab", hints_ < 2 ? "hint" : "give up"}, {"del", "erase"}, {"`", "close"}}};
+      case Mode::Hunt:
+        return {"Flag Hunt",
+                {{"a-z", "type"}, {"ok", "guess"}, {"tab", "complete"}, {"; .", "choose"}, {"del", "erase"}, {"`", "close"}}};
+      case Mode::FindOnMap:
+        return {"Find on the map",
+                {{"; . , /", "move"}, {"ok", "pick"}, {"+ -", "zoom"}, {"0", "reset"}, {"`", "close"}}};
+      default:
+        return {"Quiz", {{"1-4", "answer"}, {"`", "close"}}};
     }
   }
 
@@ -643,6 +669,13 @@ class StudyScreen : public Screen {
     drawHints(app, {{"1", "again"}, {"2", "hard"}, {"3", "good"}, {"4", "easy"}});
   }
 
+  Guide guide() override {
+    if (at_ >= int(deck_.size())) return {"Finished", {{"ok", "done"}}};
+    if (!flipped_) return {"Flashcard", {{"ok", "flip"}, {"`", "end"}}};
+    return {"How well?",
+            {{"1", "again"}, {"2", "hard"}, {"3", "good"}, {"4", "easy"}, {"F", "favourite"}, {"ok", "front"}, {"`", "end"}}};
+  }
+
   void key(const KeyEvent& e) override {
     if (at_ >= int(deck_.size())) {
       if (e.key == Key::Ok || e.key == Key::Back) app.pop();
@@ -762,6 +795,10 @@ class SetupScreen : public ListScreen {
     drawHints(app, {{"; .", "move"}, {"ok", "start"}, {"`", "back"}});
   }
 
+  Guide guide() override {
+    return {"Choose a quiz", {{"; .", "choose"}, {"ok", "start"}, {", /", "change"}, {"`", "back"}}};
+  }
+
   void key(const KeyEvent& e) override {
     if (move(e, int(entries_.size()))) return;
     if (e.key == Key::Back) {
@@ -776,7 +813,7 @@ class SetupScreen : public ListScreen {
       retry_ = !retry_;
     } else if (e.key == Key::Ok) {
       if (!app.platform.clockSet()) {
-        app.toast("Set the clock first: 0 on Today");
+        app.toast("Set the clock first: press 0");
         return;
       }
       if (what == kStudy) {
@@ -809,54 +846,6 @@ class SetupScreen : public ListScreen {
 }  // namespace
 
 void openQuizSetup(App& app, int pack) { app.open<SetupScreen>(pack); }
-
-void openDailyQuiz(App& app, bool hard) {
-  int today = app.today();
-  int depth = dailyDepth(app.store.dailyResults(), today);
-  if (hard) depth = hardDepth(depth);
-  app.dropPictures();
-  Round round;
-  round.packID = "daily";
-  round.title = "Daily challenge";
-  QuizConfig config;
-  static const Mode modes[] = {Mode::FlagToName, Mode::NameToFlag, Mode::TypeName};
-  config.mode = hard ? Mode::TypeName : modes[((today % 3) + 3) % 3];
-  config.isDaily = true;
-  config.isHard = hard;
-  config.retryMistakes = false;
-
-  // The ten asked first (in order), then the other places options are drawn from.
-  std::vector<std::pair<int, int>> wanted;  // (pack, region)
-  size_t asked = 0;
-  {  // the list of every flag is big: let it go before the round is built
-    std::vector<PoolFlag> pool = app.sd.dailyPool();
-    DailyPick pick = dailyPick(pool, depth, today);
-    auto want = [&](int poolIndex) {
-      FlagInfo info = app.sd.flag(pool[poolIndex].flag);
-      wanted.push_back({info.homePack, info.homeRegion});
-    };
-    for (int i : pick.asked) want(i);
-    for (int i : pick.others) want(i);
-    asked = pick.asked.size();
-  }
-  std::set<std::string> ignored;
-  // One place at a time: whole packs are too big to hold on to.
-  for (size_t i = 0; i < wanted.size(); i++) {
-    Region region;
-    if (wanted[i].first < 0 || !app.sd.region(wanted[i].first, wanted[i].second, region)) continue;
-    for (const auto& word : app.sd.pack(wanted[i].first).ignored) ignored.insert(word);
-    if (i < asked) config.fixed.push_back(int(round.regions.size()));
-    QRegion q = region.quiz();
-    q.id = std::to_string(wanted[i].first) + "~" + q.id;  // the same id can be in two packs
-    round.regions.push_back(std::move(q));
-    round.flags.push_back(uint16_t(region.flag));
-    round.at.push_back(uint16_t(wanted[i].second));
-    round.packOf.push_back(uint16_t(wanted[i].first));
-  }
-  round.ignored.assign(ignored.begin(), ignored.end());
-  config.questionCount = int(config.fixed.size());
-  startRound(app, std::move(round), std::move(config), false);
-}
 
 void openStudy(App& app, int pack) { app.open<StudyScreen>(pack); }
 

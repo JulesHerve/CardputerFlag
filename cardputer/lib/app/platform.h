@@ -41,7 +41,11 @@ struct Platform {
   virtual void setClock(const LocalTime& local) = 0;
   virtual void setTimeZone(const std::string& posix) = 0;
 
-  virtual void present(const Canvas& canvas) = 0;
+  /** The app's screen, on the big display. With `mirror` the small display shows it too;
+   *  without, the big one shows only the rows above the bars (kGuideRows). */
+  virtual void present(const Canvas& canvas, bool mirror) = 0;
+  /** The key guide, on the small display. */
+  virtual void presentGuide(const Canvas& canvas) = 0;
   virtual void beep(Beep kind) = 0;
   virtual void brightness(int level) = 0;  // 0-255
   virtual int battery() = 0;  // percent, or -1 if unknown

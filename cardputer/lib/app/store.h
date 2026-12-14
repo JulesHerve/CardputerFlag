@@ -14,6 +14,7 @@ namespace fh {
 struct Settings {
   bool dark = false;
   bool sound = false;  // silent unless switched on
+  bool keyGuide = true;  // the small screen lists the keys; off, it copies the big one
   int brightness = 140;
   int idleMinutes = 2;
   std::string timeZone = "GMT0BST,M3.5.0/1,M10.5.0";  // UK
@@ -73,7 +74,6 @@ class Store {
   void addSession(Session session);
   std::set<int> practiceDays() const;
   Streak streak(int today) const { return streakSummary(practiceDays(), today); }
-  std::vector<DailyResult> dailyResults() const;
 
   AchievementStats stats(int today) const;
   /** Titles of achievements earned since the last call. */

@@ -123,9 +123,9 @@ void App::input(KeyEvent event) {
     else if (mode != TextMode::Raw && c == ';') event.key = Key::Up;
     else if (mode != TextMode::Raw && c == '.') event.key = Key::Down;
     else if (mode == TextMode::None && c == ',') event.key = Key::Left;
-    else if (mode == TextMode::None && c == '/' && screen.tab() != 1) event.key = Key::Right;
+    else if (mode == TextMode::None && c == '/' && screen.tab() != 0) event.key = Key::Right;
   }
-  if (mode == TextMode::None && event.key == Key::Char && screen.tab() >= 0 && event.ch >= '1' && event.ch <= '3') {
+  if (mode == TextMode::None && event.key == Key::Char && screen.tab() >= 0 && event.ch >= '1' && event.ch <= '2') {
     showTab(event.ch - '1');
   } else if (mode == TextMode::None && event.key == Key::Char && screen.tab() >= 0 && event.ch == '0') {
     openSettings(*this);
@@ -170,7 +170,23 @@ void App::loop() {
 void App::render() {
   dirty_ = false;
   canvas.unclip();
-  stack_.back()->draw(canvas);
+  Screen& top = *stack_.back();
+  Guide guide;
+  if (store.settings.keyGuide) guide = top.guide();
+  guiding_ = !guide.keys.empty();
+  if (guiding_) {
+    // The guide is drawn and sent first, in the same picture: there's no memory for a second.
+    std::string content = std::string(guide.title) + std::to_string(top.tab()) + (store.settings.dark ? "d" : "l");
+    for (const Hint& h : guide.keys) content += std::string("|") + h.key + " " + h.label;
+    if (content != shownGuide_) {
+      drawKeyGuide(*this, guide, top.tab());
+      platform.presentGuide(canvas);
+      shownGuide_ = content;
+    }
+  } else {
+    shownGuide_.clear();
+  }
+  top.draw(canvas);
   canvas.unclip();
   if (!toast_.empty()) {
     std::vector<std::string> lines = canvas.wrap(F7B, toast_, kWidth - 24);
@@ -181,7 +197,13 @@ void App::render() {
     for (size_t i = 0; i < lines.size(); i++)
       canvas.text(F7B, lines[i], kWidth / 2, y + 13 + int(i) * 13, colors.onInk, Align::Center);
   }
-  platform.present(canvas);
+  platform.present(canvas, !guiding_);
+}
+
+void App::toggleSmallScreen() {
+  store.settings.keyGuide = !store.settings.keyGuide;
+  store.saveSettings();
+  redraw();
 }
 
 void App::show() {

@@ -5,19 +5,17 @@
 
 namespace fh {
 
+static const char* const kTabs[] = {"1 Learn", "2 Favourites"};
+
 void drawTabBar(App& app, int active) {
+  if (app.guiding()) return;
   Canvas& c = app.canvas;
   c.fill(0, kBarTop - 2, kWidth, kHeight - kBarTop + 2, app.colors.card);
   c.fill(0, kBarTop - 2, kWidth, 1, app.colors.separator);
-  static const char* const names[] = {"1 Today", "2 Learn", "3 Favourites"};
-  // Spread by the names' own widths, with equal gaps: there's no room to waste.
-  int widths[3], total = 0;
-  for (int i = 0; i < 3; i++) total += widths[i] = c.width(F7B, names[i]);
-  int gap = (kWidth - total) / 3, x = gap / 2;
-  for (int i = 0; i < 3; i++) {
-    if (i == active) c.round(x - 4, 119, widths[i] + 8, 15, 7, app.colors.tint);
-    c.text(F7B, names[i], x, 130, i == active ? app.colors.onTint : app.colors.text2);
-    x += widths[i] + gap;
+  for (int i = 0; i < 2; i++) {
+    int centre = 60 + i * 120, w = c.width(F7B, kTabs[i]);
+    if (i == active) c.round(centre - w / 2 - 6, 119, w + 12, 15, 7, app.colors.tint);
+    c.text(F7B, kTabs[i], centre, 130, i == active ? app.colors.onTint : app.colors.text2, Align::Center);
   }
 }
 
@@ -29,6 +27,7 @@ void drawBacktick(App& app, int x, int y, uint16_t color) {
 }
 
 void drawHints(App& app, const std::vector<Hint>& hints) {
+  if (app.guiding()) return;
   Canvas& c = app.canvas;
   c.fill(0, kBarTop, kWidth, kHeight - kBarTop, app.colors.card);
   c.fill(0, kBarTop, kWidth, 1, app.colors.separator);
@@ -44,6 +43,44 @@ void drawHints(App& app, const std::vector<Hint>& hints) {
     else c.text(F6B, h.key, x + w / 2, 130, app.colors.text, Align::Center);
     x += w + 3;
     x += c.text(F6, h.label, x, 130, app.colors.text2) + gap;
+  }
+}
+
+void drawKeyGuide(App& app, const Guide& guide, int tab) {
+  Canvas& c = app.canvas;
+  c.clear(app.colors.background);
+  int top = 28;
+  if (tab >= 0) {
+    for (int i = 0; i < 2; i++) {
+      int x = 4 + i * 118;
+      c.round(x, 2, 114, 23, 8, i == tab ? app.colors.tint : app.colors.card);
+      c.text(F11B, kTabs[i], x + 57, 19, i == tab ? app.colors.onTint : app.colors.text2, Align::Center);
+    }
+  } else {
+    c.text(F13, guide.title, 7, 18, app.colors.text);
+    c.fill(6, 24, 228, 1, app.colors.separator);
+  }
+
+  const int count = int(guide.keys.size()), columns = count > 4 ? 2 : 1;
+  const int rows = (count + columns - 1) / columns;
+  const int h = std::min(27, (kHeight - top) / std::max(1, rows));
+  const int width = kWidth / columns, cap = columns == 1 ? 64 : 46;
+  for (int i = 0; i < count; i++) {
+    const Hint& hint = guide.keys[i];
+    const int x = 5 + (i % columns) * width, y = top + (i / columns) * h, middle = y + h / 2;
+    c.card(x, y + 1, cap, h - 3, 5, app.colors.card, app.colors.text3);
+    if (std::string(hint.key) == "`") {
+      // The key itself, at twice the hint bar's size.
+      for (int k = 0; k < 4; k++) c.fill(x + cap / 2 - 5 + 2 * k, middle - 5 + 2 * k, 4, 2, app.colors.text);
+    } else {
+      const Font& font = c.width(F11B, hint.key) <= cap - 6 ? F11B : F9B;
+      c.textFit(font, hint.key, x + cap / 2, middle + font.cap / 2, app.colors.text, cap - 2, Align::Center);
+    }
+    const int room = width - cap - 12;
+    const Font& font = columns == 1                         ? F13
+                       : c.width(F9B, hint.label) <= room ? F9B
+                                                          : F7B;
+    c.textFit(font, hint.label, x + cap + 6, middle + font.cap / 2, app.colors.text, room);
   }
 }
 
