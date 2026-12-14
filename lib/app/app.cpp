@@ -21,25 +21,27 @@ void releaseMemory() {
 
 }  // namespace
 
-const uint16_t kOr = rgb(0xFFD21A), kOrDeep = rgb(0xD9AC00), kSable = rgb(0x111111), kPaper = rgb(0xF6F6F6),
-               kWhite = rgb(0xFFFFFF), kGrey300 = rgb(0xD5D2C8), kGrey500 = rgb(0x9A9A9A), kGrey700 = rgb(0x4F4F4F);
+const uint16_t kOr = rgb(0xFFD200), kOrDeep = rgb(0xD9AC00), kSable = rgb(0x000000), kPaper = rgb(0xFFFFFF),
+               kWhite = rgb(0xFFFFFF), kGrey300 = rgb(0xC4C4C4), kGrey500 = rgb(0x7A7A7A), kGrey700 = rgb(0x3A3A3A);
 
 Palette paletteFor(bool dark) {
+  // Kept far apart on purpose: pure black and white, and a selection that can't be missed.
   Palette p;
-  p.background = dark ? rgb(0x111111) : rgb(0xF6F6F6);
-  p.card = dark ? rgb(0x1F211F) : rgb(0xFFFFFF);
-  p.text = dark ? rgb(0xF7F7F7) : rgb(0x111111);
-  p.text2 = dark ? rgb(0xBDBDBD) : rgb(0x4F4F4F);
-  p.text3 = dark ? rgb(0x8A8A8A) : rgb(0x6F6F6F);  // placeholders and answers not picked
-  p.separator = dark ? rgb(0x333333) : rgb(0xDCDCDC);
-  p.keyBorder = rgb(0x8A8A8A);
-  p.keyBar = dark ? rgb(0x1A1A1A) : rgb(0xFFFFFF);
-  p.tint = rgb(0xFFD21A);
-  p.onTint = rgb(0x111111);
-  p.danger = dark ? rgb(0xFF6B60) : rgb(0xB3150F);
-  p.specimen = dark ? rgb(0x2A2A2A) : rgb(0xEDEDED);
-  p.ink = dark ? rgb(0xF7F7F7) : rgb(0x111111);
-  p.onInk = dark ? rgb(0x111111) : rgb(0xFFFFFF);
+  p.background = dark ? rgb(0x000000) : rgb(0xFFFFFF);
+  p.card = dark ? rgb(0x303030) : rgb(0xE0E0E0);
+  p.text = dark ? rgb(0xFFFFFF) : rgb(0x000000);
+  p.text2 = dark ? rgb(0xE6E6E6) : rgb(0x1C1C1C);
+  p.text3 = dark ? rgb(0xA8A8A8) : rgb(0x4A4A4A);  // placeholders and answers not picked
+  p.separator = dark ? rgb(0x8A8A8A) : rgb(0x5A5A5A);
+  p.keyBorder = dark ? rgb(0xFFFFFF) : rgb(0x000000);
+  p.keyBar = dark ? rgb(0x000000) : rgb(0xFFFFFF);
+  p.tint = dark ? rgb(0xFFE000) : rgb(0x000000);
+  p.onTint = dark ? rgb(0x000000) : rgb(0xFFE000);
+  p.danger = dark ? rgb(0xFF5040) : rgb(0xC80000);
+  p.specimen = dark ? rgb(0x303030) : rgb(0xD0D0D0);
+  p.ink = dark ? rgb(0xFFFFFF) : rgb(0x000000);
+  p.onInk = dark ? rgb(0x000000) : rgb(0xFFFFFF);
+  p.flagEdge = dark ? rgb(0x9A9A9A) : rgb(0x1C1C1C);
   return p;
 }
 
@@ -279,6 +281,8 @@ App::Area App::drawFlag(int index, int x, int y, int w, int h, int border, uint1
   if (index < 0 || index >= sd.flagCount()) return {x, y, 0, 0};
   const FlagInfo info = flag(index);
   if (!info.w[kLarge]) return {x, y, 0, 0};
+  // A flag that isn't a rectangle has no frame: it gets a white ring round its own shape.
+  const bool framed = !info.shaped && border > 0;
   if (info.shaped) border = 0;
   int bw = w - 2 * border, bh = h - 2 * border;
   // The stored size to start from: the smallest that is at least as big as what's drawn.
@@ -293,16 +297,33 @@ App::Area App::drawFlag(int index, int x, int y, int w, int h, int border, uint1
   float scale = std::min(float(bw) / sw, float(bh) / sh);
   int dw = std::max(1, int(sw * scale + 0.5f)), dh = std::max(1, int(sh * scale + 0.5f));
   int dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
+  // The ring is as wide as the picture's size allows; a hairline round it shows it on white.
+  const int longest = std::max(dw, dh), ring = !info.shaped ? 0 : longest >= 72 ? 4 : longest >= 40 ? 2 : 1;
+  const int reach = info.shaped ? ring + 1 : framed ? border : 1;
   // Outside this strip: nothing to read from the card.
-  if (!canvas.visible(dy - border, dh + 2 * border)) return {dx, dy, dw, dh};
+  if (!canvas.visible(dy - reach, dh + 2 * reach)) return {dx, dy, dw, dh};
   const std::vector<uint8_t>& bytes = pixels(index, ImageSize(size));
   if (bytes.empty()) return {x, y, 0, 0};
-  if (border) canvas.fill(dx - border, dy - border, dw + 2 * border, dh + 2 * border, borderColor);
+  if (info.shaped) {
+    canvas.outline(bytes.data(), sw, sh, dx, dy, dw, dh, ring + 1, kSable);
+    canvas.outline(bytes.data(), sw, sh, dx, dy, dw, dh, ring, kWhite);
+  } else {
+    // With no frame asked for, a thin edge keeps a pale flag apart from the page.
+    canvas.fill(dx - reach, dy - reach, dw + 2 * reach, dh + 2 * reach, framed ? borderColor : colors.flagEdge);
+  }
   canvas.image(bytes.data(), sw, sh, dx, dy, dw, dh, info.shaped);
   return {dx, dy, dw, dh};
 }
 
-void App::sharePicture(const std::string& name) {
+/** A flag's name as a file name: the characters a card can't hold become dashes. */
+static std::string fileName(const std::string& title) {
+  std::string name;
+  for (char c : title) name += (uint8_t(c) < 32 || std::string("\\/:*?\"<>|").find(c) != std::string::npos) ? '-' : c;
+  while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+  return name.empty() ? "Flag" : name;
+}
+
+void App::savePicture(const std::string& title, int flag) {
   // A 24-bit BMP of the screen. A BMP runs from the bottom row up, so the strips are drawn
   // lowest first and each is written as it comes: the whole picture doesn't fit in memory.
   const int row = kWidth * 3;
@@ -313,6 +334,17 @@ void App::sharePicture(const std::string& name) {
   header[0] = 'B';
   header[1] = 'M';
   put(2, uint32_t(54 + row * kHeight), 4);
+  // The header's spare bytes say which flag this is. Two places can share a name: the second
+  // is saved as "Name (2)" and doesn't write over the first.
+  const uint32_t mark = uint32_t(flag + 2);
+  put(6, mark, 4);
+  std::string name = fileName(title);
+  for (int copy = 2; copy <= 20; copy++) {
+    uint8_t taken[4];
+    if (!platform.sdRead("share/" + name + ".bmp", 6, taken, 4)) break;
+    if ((taken[0] | taken[1] << 8 | taken[2] << 16 | uint32_t(taken[3]) << 24) == mark) break;
+    name = fileName(title) + " (" + std::to_string(copy) + ")";
+  }
   put(10, 54, 4);
   put(14, 40, 4);
   put(18, kWidth, 4);

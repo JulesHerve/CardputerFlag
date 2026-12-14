@@ -68,6 +68,9 @@ class Canvas {
   /** Big-endian RGB565 pixels, as stored on the card, sw x sh, drawn dw x dh: each pixel is
    *  the average of the source area it covers, so this shrinks and enlarges. */
   void image(const uint8_t* bytes, int sw, int sh, int x, int y, int dw, int dh, bool transparent);
+  /** A ring `radius` pixels wide round the solid part of a shaped picture, placed as image()
+   *  would place it. Draw it first: the picture covers the inside. */
+  void outline(const uint8_t* bytes, int sw, int sh, int x, int y, int dw, int dh, int radius, uint16_t color);
   /** The part (sx, sy, w, h) of an image sw wide, at its own size. */
   void imagePart(const uint8_t* bytes, int sw, int sx, int sy, int x, int y, int w, int h, bool transparent);
 

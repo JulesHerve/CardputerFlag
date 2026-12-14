@@ -1,4 +1,4 @@
-// The Favourites tab: your flags in a grid over the whole screen. Typing searches them.
+// The Favourites tab: the top bar and your flags in a grid. Typing searches them.
 #include <algorithm>
 
 #include "matcher.h"
@@ -21,8 +21,10 @@ class ShelfScreen : public ListScreen {
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
     const bool searching = !field_.text.empty();
-    const int top = searching ? 44 : 0, rows = 4, high = (kHeight - top) / rows, count = int(flags_.size());
+    // What's being typed takes the top bar's place: digits are text then, so no tab could be picked.
+    const int top = searching ? 44 : 36, rows = 4, high = (kHeight - top) / rows, count = int(flags_.size());
     if (searching) drawField(app, field_.text, "", 4, 4, 312, 36);
+    else drawTabs(app, 1);
     if (!count) {
       if (searching) {
         c.text(F19B, "Nothing found", kWidth / 2, 140, app.colors.text2, Align::Center);

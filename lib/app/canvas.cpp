@@ -190,6 +190,25 @@ void Canvas::imagePart(const uint8_t* bytes, int sw, int sx, int sy, int x, int 
   }
 }
 
+void Canvas::outline(const uint8_t* bytes, int sw, int sh, int x, int y, int dw, int dh, int radius, uint16_t color) {
+  auto solid = [&](int col, int row) {
+    if (col < 0 || row < 0 || col >= dw || row >= dh) return false;
+    const int sx = (col * 2 + 1) * sw / (dw * 2), sy = (row * 2 + 1) * sh / (dh * 2);
+    const uint8_t* p = bytes + (sy * sw + sx) * 2;
+    return uint16_t((p[0] << 8) | p[1]) != 0xF81F;
+  };
+  // Only the pixels on the edge of the shape need a disc round them.
+  for (int row = std::max(0, cy0_ - y - radius); row < std::min(dh, cy1_ - y + radius); row++) {
+    for (int col = 0; col < dw; col++) {
+      if (!solid(col, row)) continue;
+      if (solid(col - 1, row) && solid(col + 1, row) && solid(col, row - 1) && solid(col, row + 1)) continue;
+      for (int j = -radius; j <= radius; j++)
+        for (int i = -radius; i <= radius; i++)
+          if (i * i + j * j <= radius * radius + radius) fill(x + col + i, y + row + j, 1, 1, color);
+    }
+  }
+}
+
 void Canvas::image(const uint8_t* bytes, int sw, int sh, int x, int y, int dw, int dh, bool transparent) {
   if (dw == sw && dh == sh) {
     imagePart(bytes, sw, 0, 0, x, y, sw, sh, transparent);

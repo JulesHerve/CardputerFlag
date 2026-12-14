@@ -12,8 +12,8 @@ namespace fh {
 int keyBarTop(App& app, const std::vector<Hint>& hints, bool small = false);
 void drawKeyBar(App& app, const std::vector<Hint>& hints, bool small = false);
 
-/** The pills along the top of Learn: the two tabs and search. */
-void drawTabs(App& app);
+/** The pills along the top of a tab: the two tabs and how to search. */
+void drawTabs(App& app, int active);
 /** A screen's title, top left, with an optional note at the right. */
 void drawTitle(App& app, const std::string& title, const std::string& note = "");
 

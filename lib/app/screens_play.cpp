@@ -42,7 +42,7 @@ void drawRoundHeader(App& app, const std::string& middle, float progress, uint16
   drawCross(app, 10, 12, app.colors.text2);
   drawBacktick(app, 25, 13, app.colors.text2);
   c.text(F19B, middle, 160, 22, color, Align::Center);
-  c.fill(6, 32, 308, 3, app.colors.separator);
+  c.fill(6, 32, 308, 3, app.colors.card);
   if (progress > 0) c.fill(6, 32, std::max(3, int(308 * progress)), 3, app.colors.tint);
 }
 
@@ -327,7 +327,7 @@ class QuizScreen : public Screen {
       const bool right = done && choice == q.answer, wrong = done && !right && choice == quiz_.outcome.given;
       uint16_t fill = app.colors.card, text = app.colors.text, border = app.colors.separator;
       if (right) fill = border = app.colors.tint, text = app.colors.onTint;
-      else if (wrong) fill = border = app.colors.ink, text = app.colors.onInk;
+      else if (wrong) fill = border = app.colors.danger, text = app.colors.onInk;
       else if (done) text = app.colors.text3;
       c.card(150, y, 164, 31, 8, fill, border);
       c.text(F14B, std::to_string(i + 1), 158, y + 20, text);
@@ -378,7 +378,7 @@ class QuizScreen : public Screen {
       const bool right = done && choice == q.answer, wrong = done && !right && choice == quiz_.outcome.given;
       uint16_t fill = app.colors.card, text = app.colors.text, border = app.colors.separator;
       if (right) fill = app.colors.tint, text = app.colors.onTint;
-      else if (wrong) fill = app.colors.ink, text = app.colors.onInk;
+      else if (wrong) fill = app.colors.danger, text = app.colors.onInk;
       c.card(x, y, 151, high, 9, fill, border, 2);
       const std::string number = std::to_string(i + 1);
       const int middle = y + high / 2;

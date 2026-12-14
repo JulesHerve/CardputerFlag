@@ -23,7 +23,9 @@ struct SimPlatform : Platform {
   long long bytes = 0;
 
   bool sdRead(const std::string& path, uint32_t offset, void* into, uint32_t length) override {
-    std::ifstream f(card + "/" + path, std::ios::binary);
+    // What the app saved is in the out folder.
+    const bool saved = path.rfind("share/", 0) == 0;
+    std::ifstream f(saved ? out + "/" + path.substr(6) : card + "/" + path, std::ios::binary);
     if (!f) return false;
     f.seekg(offset);
     f.read(static_cast<char*>(into), length);

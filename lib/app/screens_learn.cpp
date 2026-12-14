@@ -65,7 +65,7 @@ class LearnScreen : public ListScreen {
 
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
-    drawTabs(app);
+    drawTabs(app, 0);
     // Without the key bar the rows spread into its space.
     const int pitch = app.bottom() < kHeight ? 34 : 39, high = pitch - 1;
     const int visible = (app.bottom() - 36 + 1) / pitch, count = int(categories_.size());
@@ -134,7 +134,7 @@ class CategoryScreen : public ListScreen {
       c.textFit(font, title, 56, y + 27, text, 214);
       // Nicheness: the pack's level on the five-dash meter.
       drawLadder(app, 56, y + 37, levelForScore(std::max(0.0, pack.niche)), 12, text,
-                 on ? app.colors.card : app.colors.separator);
+                 on ? kGrey500 : app.colors.card);
       const float share = pack.count ? float(app.store.familiar(pack.id)) / pack.count : 0;
       if (share > 0) c.fill(56, y + 45, std::max(3, int(200 * share)), 2, on ? app.colors.onTint : app.colors.tint);
       if (isUnlocked(pack)) c.text(F15B, std::to_string(pack.count), 308, y + 32, soft, Align::Right);
@@ -370,38 +370,6 @@ class PackScreen : public Screen {
 
 // ---- A flag's page ----
 
-class PackListScreen : public ListScreen {
- public:
-  PackListScreen(App& app, std::vector<int> packs) : ListScreen(app), packs_(std::move(packs)) {}
-
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    drawTitle(app, "In these packs");
-    const int visible = (app.bottom() - 42 + 2) / 46, count = int(packs_.size());
-    first_ = scrollFor(selected_, first_, visible, count);
-    for (int row = 0; row < visible && first_ + row < count; row++) {
-      const int i = first_ + row, y = 42 + row * 46;
-      const bool on = i == selected_;
-      drawRow(app, y, 44, on);
-      const std::string& title = app.sd.pack(packs_[i]).title;
-      const Font& font = c.width(F19B, title) <= 296 ? F19B : F15B;
-      c.textFit(font, title, 12, y + (44 + font.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, 296);
-    }
-    drawScrollMarks(app, first_, visible, count, 44, app.bottom() - 4);
-  }
-
-  std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "open"}, {"`", "back"}}; }
-
-  void key(const KeyEvent& e) override {
-    if (move(e, int(packs_.size()))) return;
-    if (e.key == Key::Back) app.pop();
-    else if (e.key == Key::Ok && !packs_.empty()) openPack(app, packs_[selected_]);
-  }
-
- private:
-  std::vector<int> packs_;
-};
-
 class FlagScreen : public Screen {
  public:
   FlagScreen(App& app, int pack, int regionIndex) : Screen(app), pack_(pack) {
@@ -429,7 +397,7 @@ class FlagScreen : public Screen {
   }
 
   std::vector<Hint> hints() override {
-    return {{"F", "favourite"}, {"P", "packs"}, {"S", "share"}, {"; .", "more"}, {"`", "back"}};
+    return {{"F", "favourite"}, {"S", "save"}, {"; .", "more"}, {"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -442,12 +410,8 @@ class FlagScreen : public Screen {
       page_ = std::max(0, page_ - 1);
     } else if (e.key == Key::Char && e.ch == 'f' && region_.flag >= 0) {
       app.store.toggleFavourite(pack_, region_);
-    } else if (e.key == Key::Char && e.ch == 'p') {
-      std::vector<int> packs = info_.packs;
-      if (packs.empty()) packs.push_back(pack_);
-      app.open<PackListScreen>(packs);
     } else if (e.key == Key::Char && e.ch == 's') {
-      app.sharePicture("flag-" + std::to_string(region_.flag));
+      app.savePicture(region_.name, region_.flag);
     }
   }
 
@@ -538,19 +502,10 @@ class FlagScreen : public Screen {
     for (size_t i = 0; i < region_.aliases.size() && i < 4; i++) aliases += (i ? ", " : "") + region_.aliases[i];
     add("Also known as", aliases);
     add("Note", region_.note);
-    if (region_.rank > 0) {
-      int total = app.sd.rankedCount();
-      int percentile = int(jsRound(100.0 * region_.rank / total));
-      std::string text = "#" + formatCount(region_.rank) + " of " + formatCount(total) + " flags";
-      if (percentile >= 95) text += ". More niche than " + std::to_string(std::min(percentile, 99)) + "% of the flags in the app.";
-      else if (percentile < 10) text += ". One of the best-known flags.";
-      else text += ", from best-known to most niche.";
-      add("Nicheness", text);
-    }
+    if (region_.rank > 0)
+      add("Nicheness", std::to_string(region_.rank) + "/" + std::to_string(app.sd.rankedCount()));
     if (region_.quizzable) {
-      std::string status = seen_ ? masteryTitle(masteryOf(record_.state)) : "New";
-      add("Your progress", status + " · correct " + std::to_string(seen_ ? record_.correct : 0) + " · missed " +
-                               std::to_string(seen_ ? record_.incorrect : 0));
+      add("Your progress", seen_ ? masteryTitle(masteryOf(record_.state)) : "New");
       if (seen_ && record_.state.lastReviewed >= 0 && app.platform.clockSet()) {
         int64_t days = (record_.state.due - app.platform.now() + kDayMs - 1) / kDayMs;
         add("Next review", days <= 0 ? "Now" : days == 1 ? "Tomorrow" : "In " + std::to_string(int(days)) + " days");

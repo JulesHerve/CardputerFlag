@@ -7,7 +7,7 @@ with no phone, account or internet. C++ and PlatformIO.
 ![Six screens: Learn, a flag's page in the dark theme, naming a flag, typing a name, a pack and Favourites](docs/screens.png)
 
 - **Learn** by category and pack, with flashcards, three quiz games and a 60-second sprint.
-- **Keep** your favourites in a grid over the whole screen; type to search them.
+- **Keep** your favourites in a grid under the top bar; type to search them.
 - **Search** any flag, place or pack by typing.
 
 Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key in
@@ -71,8 +71,7 @@ password is stored on the device, never on the card). Quizzes and flashcards ask
 | `/` | search (on Learn) |
 | `a`-`z` | search your flags (on Favourites) |
 | `G0` | turn the small screen's copy on or off |
-| `F` `S` | favourite, save a picture to `/fh/share` |
-| `P` | packs (on a flag page) |
+| `F` `S` | favourite, save a picture as `/fh/share/<flag name>.bmp` (on a flag page) |
 | `R` | reset progress (on a pack) |
 | `1`-`4` | answer a quiz, or rate a flashcard |
 | `tab` | hint when typing |

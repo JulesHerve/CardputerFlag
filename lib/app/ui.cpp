@@ -74,15 +74,16 @@ void drawKeyBar(App& app, const std::vector<Hint>& hints, bool small) {
   }
 }
 
-void drawTabs(App& app) {
+void drawTabs(App& app, int active) {
   Canvas& c = app.canvas;
   auto pill = [&](int x, int w, const char* label, bool on) {
     c.round(x, 4, w, 29, 14, on ? app.colors.tint : app.colors.card);
     c.text(F15B, label, x + w / 2, 4 + (29 + F15B.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, Align::Center);
   };
-  pill(6, 90, "1 Learn", true);
-  pill(101, 118, "2 Favourites", false);
-  pill(224, 90, "/ Search", false);
+  pill(6, 90, "1 Learn", active == 0);
+  pill(101, 118, "2 Favourites", active == 1);
+  // On Favourites, / moves right: typing is what searches.
+  pill(224, 90, active == 1 ? "a-z Search" : "/ Search", false);
 }
 
 void drawTitle(App& app, const std::string& title, const std::string& note) {

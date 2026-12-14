@@ -16,7 +16,7 @@ namespace fh {
 /** The app's colours, as RGB565. */
 struct Palette {
   uint16_t background, card, text, text2, text3, separator, keyBorder, keyBar, tint, onTint, danger, specimen, ink,
-      onInk;
+      onInk, flagEdge;
 };
 extern const uint16_t kOr, kOrDeep, kSable, kPaper, kWhite, kGrey300, kGrey500, kGrey700;
 Palette paletteFor(bool dark);
@@ -120,8 +120,9 @@ class App {
 
   void beep(Beep kind);
 
-  /** Saves the screen as a picture in /fh/share on the card. */
-  void sharePicture(const std::string& name);
+  /** Saves the screen as "<title>.bmp" in /fh/share on the card. `flag` tells flags of the
+   *  same name apart. */
+  void savePicture(const std::string& title, int flag);
 
  private:
   struct Cached {
