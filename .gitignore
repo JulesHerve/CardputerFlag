@@ -1,11 +1,8 @@
-# The Expo app has its own .gitignore in flaggapp/ (node_modules, .expo, .env, …).
-
-# Content pipeline
-tools/node_modules/
-tools/.cache/
-
-.DS_Store
+# The card data in sd/fh is committed as built by tools/export.py.
+# The device's original firmware (may hold Wi-Fi details), never commit
+/backup/
+/screenshots/
+.pio/
 __pycache__/
-
-# Firebase emulator logs (npx firebase emulators:start)
-*-debug.log
+.build/
+.DS_Store

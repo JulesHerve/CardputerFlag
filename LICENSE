@@ -22,8 +22,8 @@ source.
 5. Third-party material keeps its own licence and is not covered by points 1 to 4: flag
    images from Wikimedia Commons (licences vary per file; most are public domain), Natural
    Earth map data (public domain), the Bricolage Grotesque font (SIL Open Font License 1.1),
-   and the open-source packages listed in flaggapp/package.json and tools/package.json under
-   their own licences. See "Data & licences" in README.md.
+   and the open-source libraries listed in platformio.ini under their own licences. See
+   "Data & licences" in README.md.
 
 THE CONTENTS OF THIS REPOSITORY ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
 OR IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
