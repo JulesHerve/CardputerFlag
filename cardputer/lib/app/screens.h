@@ -17,12 +17,11 @@ std::unique_ptr<Screen> makeShelfTab(App& app);
 
 void openPack(App& app, int pack);
 void openFlag(App& app, int pack, int region);
-/** A flag's page from its image alone (search, favourites, lookalikes). */
+/** A flag's page from its image alone (search, favourites). */
 void openFlagByImage(App& app, int flag);
 void openSettings(App& app);
 void openQuizSetup(App& app, int pack);
 void openStudy(App& app, int pack);
-void openAchievements(App& app);
 
 /** ok runs `action` and closes; ` cancels. */
 void openConfirm(App& app, const std::string& title, const std::string& body, std::function<void()> action);

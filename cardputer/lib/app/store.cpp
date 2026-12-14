@@ -83,9 +83,6 @@ void Store::load() {
     packsWithRecords_.push_back(f[0]);
     summary_[f[0]] = int(integer(f[1]));
   }
-  earned_.clear();
-  for (const auto& id : splitText(platform_.load("earned"), '\n'))
-    if (!id.empty()) earned_.insert(id);
 }
 
 void Store::saveSettings() {
@@ -290,43 +287,6 @@ std::set<int> Store::practiceDays() const {
   std::set<int> days;
   for (const auto& s : sessions) days.insert(s.day);
   return days;
-}
-
-AchievementStats Store::stats(int today) const {
-  StatsBuilder builder(sd_.rankedCount());
-  eachRecord([&](const std::string& pack, const std::string&, const Record& r) {
-    builder.review(pack, r.flag, masteryOf(r.state), r.score10 / 10.0, r.rank);
-  });
-  for (const auto& s : sessions)
-    builder.result({s.pack, s.mode, s.correct, s.total, s.bestStreak, s.day, s.isDaily, s.isSprint});
-  // The favourites shelf: one of each flag.
-  ShelfStats shelf;
-  std::set<int> flags;
-  std::map<std::string, int> perPack, sizes;
-  for (const auto& f : favourites) {
-    perPack[f.pack]++;
-    if (flags.insert(f.flag).second && levelForScore(f.score10 / 10.0) == kNicheLevels) shelf.singularOnShelf++;
-  }
-  shelf.shelfCount = int(flags.size());
-  for (int i = 0; i < sd_.packCount(); i++) {
-    const PackInfo& p = sd_.pack(i);
-    sizes[p.id] = p.count;
-    if (p.count > 0 && perPack.count(p.id) && perPack[p.id] >= p.count) shelf.packsOnShelf++;
-  }
-  return builder.finish(int(favourites.size()), sizes, shelf, today);
-}
-
-std::vector<std::string> Store::newAchievements(int today) {
-  AchievementStats s = stats(today);
-  std::vector<std::string> titles;
-  for (const auto& a : achievements())
-    if (a.value(s) >= a.goal && earned_.insert(a.id).second) titles.push_back(a.title);
-  if (!titles.empty()) {
-    std::string out;
-    for (const auto& id : earned_) out += id + "\n";
-    platform_.save("earned", out);
-  }
-  return titles;
 }
 
 }  // namespace fh

@@ -409,37 +409,6 @@ class PackScreen : public Screen {
 
 // ---- A flag's page ----
 
-class GridScreen : public ListScreen {
- public:
-  GridScreen(App& app, std::string title, std::vector<int> flags) : ListScreen(app), title_(std::move(title)), flags_(std::move(flags)) {}
-
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    drawTitle(app, title_);
-    for (int i = 0; i < int(flags_.size()) && i < 4; i++) {
-      const int x = 6 + (i % 2) * 156, y = 42 + (i / 2) * 82;
-      const bool on = i == selected_;
-      c.round(x, y, 152, 78, 9, on ? app.colors.tint : app.colors.card);
-      app.drawFlag(flags_[i], x + 34, y + 7, 84, 45);
-      c.textFit(F14B, app.flag(flags_[i]).name, x + 76, y + 68, on ? app.colors.onTint : app.colors.text, 146, Align::Center);
-    }
-  }
-
-  std::vector<Hint> hints() override { return {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}}; }
-
-  void key(const KeyEvent& e) override {
-    int n = std::min(4, int(flags_.size()));
-    if (e.key == Key::Back) app.pop();
-    else if (e.key == Key::Ok && n) openFlagByImage(app, flags_[selected_]);
-    else if (n && (e.key == Key::Left || e.key == Key::Right)) selected_ = (selected_ ^ 1) < n ? selected_ ^ 1 : selected_;
-    else if (n && (e.key == Key::Up || e.key == Key::Down)) selected_ = (selected_ + 2) < n ? selected_ + 2 : selected_ % 2;
-  }
-
- private:
-  std::string title_;
-  std::vector<int> flags_;
-};
-
 class PackListScreen : public ListScreen {
  public:
   PackListScreen(App& app, std::vector<int> packs) : ListScreen(app), packs_(std::move(packs)) {}
@@ -499,7 +468,7 @@ class FlagScreen : public Screen {
   }
 
   std::vector<Hint> hints() override {
-    return {{"F", "favourite"}, {"L", "alikes"}, {"P", "packs"}, {"S", "share"}, {"; .", "more"}, {"`", "back"}};
+    return {{"F", "favourite"}, {"P", "packs"}, {"S", "share"}, {"; .", "more"}, {"`", "back"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -511,14 +480,7 @@ class FlagScreen : public Screen {
     } else if (e.key == Key::Up) {
       page_ = std::max(0, page_ - 1);
     } else if (e.key == Key::Char && e.ch == 'f' && region_.flag >= 0) {
-      bool added = app.store.toggleFavourite(pack_, region_);
-      if (added) app.checkAchievements();
-    } else if (e.key == Key::Char && e.ch == 'l') {
-      std::vector<int> looks;
-      for (int look : info_.looks)
-        if (look >= 0) looks.push_back(look);
-      if (looks.empty()) app.toast("No lookalikes for this flag");
-      else app.open<GridScreen>("Easily confused with", looks);
+      app.store.toggleFavourite(pack_, region_);
     } else if (e.key == Key::Char && e.ch == 'p') {
       std::vector<int> packs = info_.packs;
       if (packs.empty()) packs.push_back(pack_);

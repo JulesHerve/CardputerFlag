@@ -1,4 +1,4 @@
-// The Favourites tab and achievements.
+// The Favourites tab.
 #include <algorithm>
 
 #include "matcher.h"
@@ -143,69 +143,6 @@ class DepthScreen : public Screen {
   std::vector<int> totals_, caught_;
 };
 
-// ---- Achievements ----
-
-class AchievementsScreen : public ListScreen {
- public:
-  explicit AchievementsScreen(App& app) : ListScreen(app), stats_(app.store.stats(app.today())) {
-    for (const auto& group : achievementGroups())
-      for (const char* id : group.ids)
-        for (const auto& a : achievements())
-          if (std::string(a.id) == id && std::string(id).rfind("daily-", 0) != 0) rows_.push_back({&a, &group});
-  }
-
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    int flying = 0;
-    for (const auto& row : rows_) flying += row.first->value(stats_) >= row.first->goal;
-    drawTitle(app, "Achievements", std::to_string(flying) + " of " + std::to_string(rows_.size()) + " flying");
-    const int visible = (app.bottom() - 81) / 32, count = int(rows_.size());
-    first_ = scrollFor(selected_, first_, visible, count);
-    for (int row = 0; row < visible && first_ + row < count; row++) {
-      const int i = first_ + row, y = 41 + row * 32;
-      const Achievement& a = *rows_[i].first;
-      const AchievementGroup& group = *rows_[i].second;
-      const int value = std::min(a.value(stats_), a.goal);
-      const bool on = i == selected_, done = value >= a.goal;
-      if (on) c.card(6, y, 308, 31, 8, app.colors.background, app.colors.tint, 2);
-      // A pennant that fills with its group's colour as you get closer.
-      c.fill(16, y + 7, 2, 18, app.colors.keyBorder);
-      c.triangle(18, y + 7, 33, y + 13, 18, y + 19, app.colors.separator);
-      const int reach = 15 * value / std::max(1, a.goal);
-      if (reach > 0) {
-        c.clip(18, y + 7, reach, 12);
-        c.triangle(18, y + 7, 33, y + 13, 18, y + 19, rgb(group.color));
-        c.unclip();
-      }
-      c.textFit(F17B, a.title, 40, y + 21, app.colors.text, 200);
-      c.text(F15, done ? "flying" : formatCount(value) + "/" + formatCount(a.goal), 306, y + 21, app.colors.text2,
-             Align::Right);
-    }
-    if (count) {
-      const Achievement& a = *rows_[selected_].first;
-      const AchievementGroup& of = *rows_[selected_].second;
-      const std::string heading = std::string(of.id) == "streaks" ? "Streaks" : of.title;
-      int line = 41 + visible * 32 + 19;
-      for (const auto& l : c.wrap(F15B, heading + " · " + a.detail, 296)) {
-        if (line > app.bottom() - 3) break;
-        c.text(F15B, l, 12, line, app.colors.text), line += 17;
-      }
-    }
-    drawScrollMarks(app, first_, visible, count, 42, 41 + visible * 32 - 4);
-  }
-
-  std::vector<Hint> hints() override { return {{"; .", "scroll"}, {"`", "back"}}; }
-
-  void key(const KeyEvent& e) override {
-    if (move(e, int(rows_.size()))) return;
-    if (e.key == Key::Back) app.pop();
-  }
-
- private:
-  AchievementStats stats_;
-  std::vector<std::pair<const Achievement*, const AchievementGroup*>> rows_;
-};
-
 // ---- Favourites ----
 
 class ShelfScreen : public Screen {
@@ -253,7 +190,7 @@ class ShelfScreen : public Screen {
   }
 
   std::vector<Hint> hints() override {
-    return {{"U", "unfold"}, {"D", "depth"}, {"A", "awards"}, {"R", "rarest"}, {"S", "share"}, {"0", "settings"}};
+    return {{"U", "unfold"}, {"D", "depth"}, {"R", "rarest"}, {"S", "share"}, {"0", "settings"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -262,7 +199,6 @@ class ShelfScreen : public Screen {
     } else if (e.key == Key::Char) {
       if (e.ch == 'u') app.open<FlagsScreen>("Unfolded", true);
       else if (e.ch == 'd') app.open<DepthScreen>();
-      else if (e.ch == 'a') openAchievements(app);
       else if (e.ch == 'r') app.open<FlagsScreen>("Rarest flags you know", false);
       else if (e.ch == 's') app.sharePicture("favourites");
     }
@@ -275,7 +211,6 @@ class ShelfScreen : public Screen {
 }  // namespace
 
 std::unique_ptr<Screen> makeShelfTab(App& app) { return std::unique_ptr<Screen>(new ShelfScreen(app)); }
-void openAchievements(App& app) { app.open<AchievementsScreen>(); }
 
 std::unique_ptr<Screen> makeTab(App& app, int tab) {
   switch (tab) {

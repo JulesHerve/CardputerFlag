@@ -153,13 +153,6 @@ void App::loop() {
     toast_.clear();
     dirty_ = true;
   }
-  if (toast_.empty() && !waiting_.empty()) {
-    toast_ = waiting_.front();
-    waiting_.erase(waiting_.begin());
-    toastUntil_ = now + 2500;
-    beep(Beep::Earned);
-    dirty_ = true;
-  }
   LocalTime t = localNow();
   if (t.minute != lastMinute_) {
     lastMinute_ = t.minute;
@@ -230,11 +223,6 @@ void App::toast(const std::string& message, uint32_t ms) {
 
 void App::beep(Beep kind) {
   if (store.settings.sound) platform.beep(kind);
-}
-
-void App::checkAchievements() {
-  if (!platform.clockSet()) return;
-  for (const auto& title : store.newAchievements(today())) waiting_.push_back("Achievement: " + title);
 }
 
 const FlagInfo& App::flag(int index) {

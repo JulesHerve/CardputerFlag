@@ -11,7 +11,7 @@ struct LocalTime {
   int year = 2026, month = 1, day = 1, hour = 0, minute = 0;
 };
 
-enum class Beep { Key, Correct, Wrong, Done, Earned };
+enum class Beep { Key, Correct, Wrong, Done };
 
 enum class Key { None, Char, Up, Down, Left, Right, Ok, Back, Del, Tab };
 struct KeyEvent {

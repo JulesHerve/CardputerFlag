@@ -4,7 +4,7 @@ The phone app in `flaggapp/`, on an M5Stack Cardputer ADV. The app there is the 
 truth: its logic is ported to C++ and tested against the TypeScript.
 
 It has two tabs, Learn and Favourites: packs, flag pages, search, every quiz mode,
-flashcards, the sprint, progress and achievements. The phone app's Today (flag of the day,
+flashcards, the sprint and progress. The phone app's Today (flag of the day,
 daily challenge, niches), Atlas and Friends are left out.
 
 ## Setting it up
@@ -58,9 +58,9 @@ It shares SCK and MOSI with the microSD card. The driver and pins are in
 | `/` | search (on Learn) |
 | `G0` | turn the small screen's copy on or off |
 | `F` `S` | favourite, save a picture to `/fh/share` |
-| `L` `P` | lookalikes, packs (on a flag page) |
+| `P` | packs (on a flag page) |
 | `O` `I` `R` | sort, invert, reset progress (on a pack) |
-| `U` `D` `A` `R` | unfold, by depth, awards, rarest (on Favourites) |
+| `U` `D` `R` | unfold, by depth, rarest (on Favourites) |
 | `1`-`4` | answer a quiz, or rate a flashcard |
 | `tab` | hint when typing; complete a name in Flag Hunt |
 | `+` `-` `0` | zoom in, out, reset (Find on Map) |

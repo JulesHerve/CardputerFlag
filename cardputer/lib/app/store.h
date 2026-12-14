@@ -5,7 +5,6 @@
 #include <string>
 #include <vector>
 
-#include "achievements.h"
 #include "platform.h"
 #include "sdformat.h"
 
@@ -75,9 +74,6 @@ class Store {
   std::set<int> practiceDays() const;
   Streak streak(int today) const { return streakSummary(practiceDays(), today); }
 
-  AchievementStats stats(int today) const;
-  /** Titles of achievements earned since the last call. */
-  std::vector<std::string> newAchievements(int today);
   /** Calls fn for every stored review. */
   template <class Fn>
   void eachRecord(Fn fn) const {
@@ -98,7 +94,6 @@ class Store {
   SdData& sd_;
   std::map<std::string, int> summary_;  // pack -> familiar count
   std::vector<std::string> packsWithRecords_;
-  std::set<std::string> earned_;
 };
 
 }  // namespace fh

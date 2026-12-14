@@ -116,8 +116,6 @@ class App {
   /** Part of a flag's large image (the Flag Hunt tiles). */
   const std::vector<uint8_t>& pixels(int flag, ImageSize size);
 
-  /** Looks for newly earned achievements and says so. */
-  void checkAchievements();
   void beep(Beep kind);
 
   /** Saves the screen as a picture in /fh/share on the card. */
@@ -147,7 +145,6 @@ class App {
   std::vector<Tincture> tinctures_;
   std::list<std::pair<int, FlagInfo>> infos_;
   std::string toast_;
-  std::vector<std::string> waiting_;  // toasts still to show
   uint32_t toastUntil_ = 0, lastKey_ = 0;
   bool dirty_ = true, asleep_ = false;
   int lastMinute_ = -1;

@@ -208,10 +208,6 @@ struct DevicePlatform : fh::Platform {
         tone(1319, 80, false);
         tone(1568, 140, false);
         break;
-      case fh::Beep::Earned:
-        tone(1568, 70, true);
-        tone(2093, 150, false);
-        break;
     }
   }
 

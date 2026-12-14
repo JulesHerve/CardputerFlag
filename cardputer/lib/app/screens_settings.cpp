@@ -68,7 +68,6 @@ class SettingsScreen : public ListScreen {
         {"Wi-Fi clock", network.empty() ? "" : network},
         {"Set clock", app.platform.clockSet() ? shortDate(t) + " " + clockText(t) : "not set"},
         {"Time zone", zone},
-        {"Achievements", ""},
         {"Flag data", "version " + app.sd.source()},
     };
     const int visible = (app.bottom() - 41) / 33, count = kRows;
@@ -87,7 +86,7 @@ class SettingsScreen : public ListScreen {
   std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "change"}, {", /", "adjust"}, {"`", "back"}}; }
 
  private:
-  static constexpr int kRows = 10;
+  static constexpr int kRows = 9;
 };
 
 // ---- The clock ----
@@ -287,9 +286,6 @@ void SettingsScreen::key(const KeyEvent& e) {
       s.timeZone = kZones[(at + by + kZoneCount) % kZoneCount].posix;
       break;
     }
-    case 8:
-      if (e.key == Key::Ok) openAchievements(app);
-      return;
     default:
       return;
   }

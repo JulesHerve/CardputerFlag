@@ -225,7 +225,7 @@ class QuizScreen : public Screen {
     if (quiz_.outcome.kind != OutcomeKind::None) {
       if (e.key == Key::Ok) advance();
       else if (e.key == Key::Char && e.ch == 'f') {
-        if (app.store.toggleFavourite(round_.packOf[q->answer], placeOf(app, round_, q->answer))) app.checkAchievements();
+        app.store.toggleFavourite(round_.packOf[q->answer], placeOf(app, round_, q->answer));
       } else if (quiz_.config().mode == Mode::FindOnMap) {
         keyMap(e);
       }
@@ -304,7 +304,6 @@ class QuizScreen : public Screen {
     s.isHard = config.isHard;
     s.isSprint = config.isSprint;
     if (s.total > 0) app.store.addSession(s);
-    app.checkAchievements();
     app.beep(Beep::Done);
 
     double share = s.total ? double(s.correct) / s.total : 0;
@@ -769,7 +768,7 @@ class StudyScreen : public Screen {
     const Region& region = card();
     if (e.key == Key::Ok) flipped_ = false;
     else if (e.key == Key::Char && e.ch == 'f') {
-      if (app.store.toggleFavourite(round_.pack, region)) app.checkAchievements();
+      app.store.toggleFavourite(round_.pack, region);
     } else if (e.key == Key::Char && e.ch >= '1' && e.ch <= '4') {
       static const Grade grades[] = {Grade::Again, Grade::Hard, Grade::Good, Grade::Easy};
       Grade grade = grades[e.ch - '1'];
@@ -799,7 +798,6 @@ class StudyScreen : public Screen {
     s.date = app.platform.now();
     s.day = app.today();
     app.store.addSession(s);
-    app.checkAchievements();
   }
 
   void drawSummary(Canvas& c) {
