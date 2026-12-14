@@ -135,7 +135,7 @@ class App {
   int lastMinute_ = -1;
 };
 
-/** The tab screens: 0 Today, 1 Learn, 2 Atlas, 3 Favourites, 4 Friends. */
+/** The tab screens: 0 Today, 1 Learn, 2 Favourites. */
 std::unique_ptr<Screen> makeTab(App& app, int tab);
 std::unique_ptr<Screen> makeIdle(App& app);
 std::unique_ptr<Screen> makeMessage(App& app, const std::string& title, const std::string& body);

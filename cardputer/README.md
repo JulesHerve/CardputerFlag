@@ -4,8 +4,8 @@ The phone app in `flaggapp/`, on an M5Stack Cardputer ADV. The app there is the 
 truth: its logic is ported to C++ and tested against the TypeScript.
 
 Done: the card export, Today, Learn, packs, flag pages, search, every quiz mode, flashcards,
-the sprint, progress, favourites and achievements. Not yet: the Atlas tab's progress maps,
-and Friends and phone pairing.
+the sprint, progress, favourites and achievements. The phone app's Atlas and Friends tabs are
+left out.
 
 ## Setting it up
 
@@ -46,7 +46,7 @@ It shares SCK and MOSI with the microSD card. The driver and pins are in
 
 | Key | Does |
 | --- | --- |
-| `1`-`5` | Today, Learn, Atlas, Favourites, Friends |
+| `1`-`3` | Today, Learn, Favourites |
 | `;` `.` / `,` `/` | up, down / left, right |
 | `ok` | select |
 | `` ` `` | back |

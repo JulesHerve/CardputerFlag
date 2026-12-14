@@ -125,7 +125,7 @@ void App::input(KeyEvent event) {
     else if (mode == TextMode::None && c == ',') event.key = Key::Left;
     else if (mode == TextMode::None && c == '/' && screen.tab() != 1) event.key = Key::Right;
   }
-  if (mode == TextMode::None && event.key == Key::Char && screen.tab() >= 0 && event.ch >= '1' && event.ch <= '5') {
+  if (mode == TextMode::None && event.key == Key::Char && screen.tab() >= 0 && event.ch >= '1' && event.ch <= '3') {
     showTab(event.ch - '1');
   } else if (mode == TextMode::None && event.key == Key::Char && screen.tab() >= 0 && event.ch == '0') {
     openSettings(*this);

@@ -574,7 +574,11 @@ void setup() {
   digitalWrite(kSdCs, HIGH);
   bigscreen::begin();
   SPI.begin(kSdSck, kSdMiso, kSdMosi, kSdCs);
-  cardMounted = SD.begin(kSdCs, SPI, 25000000, "/sd", 5);  // the four kept open, and one more
+  // A reset in the middle of a read leaves the card (still powered) deaf to the first try.
+  for (int tries = 0; tries < 4 && !cardMounted; tries++) {
+    if (tries) SD.end(), delay(150);
+    cardMounted = SD.begin(kSdCs, SPI, 25000000, "/sd", 5);  // the four kept open, and one more
+  }
 
   uint32_t afterCard = ESP.getFreeHeap();
   app = new fh::App(platform);

@@ -204,7 +204,7 @@ class AchievementsScreen : public ListScreen {
 class ShelfScreen : public Screen {
  public:
   explicit ShelfScreen(App& app) : Screen(app) { resume(); }
-  int tab() const override { return 3; }
+  int tab() const override { return 2; }
   void resume() override { flags_ = shelfFlags(app.store); }
 
   void draw(Canvas& c) override {
@@ -267,26 +267,6 @@ class ShelfScreen : public Screen {
   std::vector<Favourite> flags_;
 };
 
-class LaterScreen : public Screen {
- public:
-  LaterScreen(App& app, int tab, std::string title, std::string body)
-      : Screen(app), tab_(tab), title_(std::move(title)), body_(std::move(body)) {}
-  int tab() const override { return tab_; }
-
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    drawTitle(app, title_);
-    int y = 56;
-    for (const auto& l : c.wrap(F9B, body_, 224)) c.text(F9B, l, 120, y, app.colors.text2, Align::Center), y += 17;
-    drawTabBar(app, tab_);
-  }
-  void key(const KeyEvent&) override {}
-
- private:
-  int tab_;
-  std::string title_, body_;
-};
-
 }  // namespace
 
 std::unique_ptr<Screen> makeShelfTab(App& app) { return std::unique_ptr<Screen>(new ShelfScreen(app)); }
@@ -297,12 +277,7 @@ std::unique_ptr<Screen> makeTab(App& app, int tab) {
     case 1:
       return makeLearnTab(app);
     case 2:
-      return std::unique_ptr<Screen>(new LaterScreen(app, 2, "Atlas", "Your progress maps come later."));
-    case 3:
       return makeShelfTab(app);
-    case 4:
-      return std::unique_ptr<Screen>(
-          new LaterScreen(app, 4, "Friends", "Phone pairing, leaderboards and duels come later."));
     default:
       return makeTodayTab(app);
   }

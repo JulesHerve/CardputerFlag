@@ -9,14 +9,14 @@ void drawTabBar(App& app, int active) {
   Canvas& c = app.canvas;
   c.fill(0, kBarTop - 2, kWidth, kHeight - kBarTop + 2, app.colors.card);
   c.fill(0, kBarTop - 2, kWidth, 1, app.colors.separator);
-  static const char* const names[] = {"1 Today", "2 Learn", "3 Atlas", "4 Faves", "5 Friends"};
+  static const char* const names[] = {"1 Today", "2 Learn", "3 Favourites"};
   // Spread by the names' own widths, with equal gaps: there's no room to waste.
-  int widths[5], total = 0;
-  for (int i = 0; i < 5; i++) total += widths[i] = c.width(F6, names[i]);
-  int gap = (kWidth - total) / 5, x = gap / 2;
-  for (int i = 0; i < 5; i++) {
+  int widths[3], total = 0;
+  for (int i = 0; i < 3; i++) total += widths[i] = c.width(F7B, names[i]);
+  int gap = (kWidth - total) / 3, x = gap / 2;
+  for (int i = 0; i < 3; i++) {
     if (i == active) c.round(x - 4, 119, widths[i] + 8, 15, 7, app.colors.tint);
-    c.text(F6, names[i], x, 130, i == active ? app.colors.onTint : app.colors.text2);
+    c.text(F7B, names[i], x, 130, i == active ? app.colors.onTint : app.colors.text2);
     x += widths[i] + gap;
   }
 }

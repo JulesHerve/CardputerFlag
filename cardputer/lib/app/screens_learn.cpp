@@ -78,7 +78,7 @@ class LearnScreen : public ListScreen {
       if (learned_[i] > 0) c.fill(44, y + 15, std::max(2, int(160 * learned_[i])), 1, on ? app.colors.onTint : app.colors.tint);
     }
     drawScrollMarks(app, first_, visible, count, 20, 103);
-    drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"1-5", "tabs"}, {"0", "settings"}});
+    drawHints(app, {{"; .", "move"}, {"ok", "open"}, {"1-3", "tabs"}, {"0", "settings"}});
   }
 
   void key(const KeyEvent& e) override;
