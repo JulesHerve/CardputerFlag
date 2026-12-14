@@ -7,17 +7,29 @@ namespace fh {
 
 namespace {
 
-constexpr int kKeyHigh = 21, kLineHigh = 24;
+/** The bar's sizes: the usual one, and a shallower one for screens short of room. */
+struct Bar {
+  const Font& font;
+  int keyHigh, lineHigh, pad, keyWidth, keyPad;
+};
+const Bar& barFor(bool small) {
+  static const Bar usual{F14B, 21, 24, 5, 23, 8}, slim{F13, 16, 18, 3, 18, 6};
+  return small ? slim : usual;
+}
 
-int capWidth(App& app, const Hint& h) { return std::max(23, app.canvas.width(F14B, h.key) + 8); }
-int hintWidth(App& app, const Hint& h) { return capWidth(app, h) + 3 + app.canvas.width(F14B, h.label); }
+int capWidth(App& app, const Bar& bar, const Hint& h) {
+  return std::max(bar.keyWidth, app.canvas.width(bar.font, h.key) + bar.keyPad);
+}
+int hintWidth(App& app, const Bar& bar, const Hint& h) {
+  return capWidth(app, bar, h) + 3 + app.canvas.width(bar.font, h.label);
+}
 
 /** The keys split into lines that fit the screen's width. */
-std::vector<std::vector<const Hint*>> barLines(App& app, const std::vector<Hint>& hints) {
+std::vector<std::vector<const Hint*>> barLines(App& app, const Bar& bar, const std::vector<Hint>& hints) {
   std::vector<std::vector<const Hint*>> lines;
   int used = 0;
   for (const auto& h : hints) {
-    int w = hintWidth(app, h);
+    int w = hintWidth(app, bar, h);
     if (lines.empty() || used + 2 + w > kWidth - 1) {
       lines.push_back({});
       used = 0;
@@ -30,50 +42,47 @@ std::vector<std::vector<const Hint*>> barLines(App& app, const std::vector<Hint>
 
 }  // namespace
 
-int keyBarTop(App& app, const std::vector<Hint>& hints) {
-  const int lines = int(barLines(app, hints).size());
-  return lines ? kHeight - lines * kLineHigh - 7 : kHeight;
+int keyBarTop(App& app, const std::vector<Hint>& hints, bool small) {
+  const Bar& bar = barFor(small);
+  const int lines = int(barLines(app, bar, hints).size());
+  return lines ? kHeight - lines * bar.lineHigh - (small ? 3 : 7) : kHeight;
 }
 
-void drawKeyBar(App& app, const std::vector<Hint>& hints) {
+void drawKeyBar(App& app, const std::vector<Hint>& hints, bool small) {
   Canvas& c = app.canvas;
-  const auto lines = barLines(app, hints);
+  const Bar& bar = barFor(small);
+  const auto lines = barLines(app, bar, hints);
   if (lines.empty()) return;
   const int top = app.bottom();
   c.fill(0, top, kWidth, kHeight - top, app.colors.keyBar);
   c.fill(0, top, kWidth, 1, app.colors.separator);
   for (size_t n = 0; n < lines.size(); n++) {
-    const int y = top + 5 + int(n) * kLineHigh, baseline = y + (kKeyHigh + F14B.cap + 1) / 2;
+    const int y = top + bar.pad + int(n) * bar.lineHigh, baseline = y + (bar.keyHigh + bar.font.cap + 1) / 2;
     int total = 0;
-    for (const Hint* h : lines[n]) total += hintWidth(app, *h);
+    for (const Hint* h : lines[n]) total += hintWidth(app, bar, *h);
     // Spread evenly: half a gap at each end.
     const int gap = std::max(2, (kWidth - total) / int(lines[n].size()));
     int x = std::max(0, (kWidth - total - gap * int(lines[n].size() - 1)) / 2);
     for (const Hint* h : lines[n]) {
-      const int w = capWidth(app, *h);
-      c.card(x, y, w, kKeyHigh, 5, app.colors.card, app.colors.keyBorder);
-      if (std::string(h->key) == "`") drawBacktick(app, x + w / 2 - 3, y + 7, app.colors.text);
-      else c.text(F14B, h->key, x + w / 2, baseline, app.colors.text, Align::Center);
-      c.text(F14B, h->label, x + w + 3, baseline, app.colors.text);
-      x += hintWidth(app, *h) + gap;
+      const int w = capWidth(app, bar, *h);
+      c.card(x, y, w, bar.keyHigh, small ? 4 : 5, app.colors.card, app.colors.keyBorder);
+      if (std::string(h->key) == "`") drawBacktick(app, x + w / 2 - 3, y + bar.keyHigh / 2 - 3, app.colors.text);
+      else c.text(bar.font, h->key, x + w / 2, baseline, app.colors.text, Align::Center);
+      c.text(bar.font, h->label, x + w + 3, baseline, app.colors.text);
+      x += hintWidth(app, bar, *h) + gap;
     }
   }
 }
 
-void drawTabs(App& app, int active, bool search) {
+void drawTabs(App& app) {
   Canvas& c = app.canvas;
   auto pill = [&](int x, int w, const char* label, bool on) {
     c.round(x, 4, w, 29, 14, on ? app.colors.tint : app.colors.card);
     c.text(F15B, label, x + w / 2, 4 + (29 + F15B.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, Align::Center);
   };
-  if (search) {
-    pill(6, 90, "1 Learn", active == 0);
-    pill(101, 118, "2 Favourites", active == 1);
-    pill(224, 90, "/ Search", false);
-  } else {
-    pill(6, 132, "1 Learn", active == 0);
-    pill(143, 171, "2 Favourites", active == 1);
-  }
+  pill(6, 90, "1 Learn", true);
+  pill(101, 118, "2 Favourites", false);
+  pill(224, 90, "/ Search", false);
 }
 
 void drawTitle(App& app, const std::string& title, const std::string& note) {

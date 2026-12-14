@@ -173,14 +173,15 @@ void App::loop() {
 void App::layOut() {
   Screen& top = *stack_.back();
   hints_ = store.settings.keyHints ? top.hints() : std::vector<Hint>();
-  bottom_ = keyBarTop(*this, hints_);
+  smallKeys_ = top.smallKeys();
+  bottom_ = keyBarTop(*this, hints_, smallKeys_);
 }
 
 void App::drawStrip(int top, bool messages) {
   canvas.setBand(top);
   stack_.back()->draw(canvas);
   canvas.unclip();
-  drawKeyBar(*this, hints_);
+  drawKeyBar(*this, hints_, smallKeys_);
   if (messages && !toast_.empty()) {
     std::vector<std::string> lines = canvas.wrap(F15B, toast_, kWidth - 40);
     int h = int(lines.size()) * 19 + 10, y = bottom_ - 6 - h;

@@ -43,6 +43,8 @@ class Screen {
   virtual int tab() const { return -1; }
   /** The keys that work here, listed in the bar along the bottom. None: no bar. */
   virtual std::vector<Hint> hints() { return {}; }
+  /** A shallower key bar, to leave more room. */
+  virtual bool smallKeys() const { return false; }
   /** Shown again after a screen above it closed. */
   virtual void resume() {}
   /** Another screen is opening over this one: free what resume() can read back. */
@@ -113,7 +115,7 @@ class App {
     int x, y, w, h;
   };
   Area drawFlag(int flag, int x, int y, int w, int h, int border = 0, uint16_t borderColor = 0xFFFF);
-  /** Part of a flag's large image (the Flag Hunt tiles). */
+  /** A flag's stored picture at one of its sizes. */
   const std::vector<uint8_t>& pixels(int flag, ImageSize size);
 
   void beep(Beep kind);
@@ -149,6 +151,7 @@ class App {
   bool dirty_ = true, asleep_ = false;
   int lastMinute_ = -1;
   int bottom_ = kHeight;
+  bool smallKeys_ = false;
   std::vector<Hint> hints_;
 };
 

@@ -1,7 +1,6 @@
-// Quiz setup, the five game modes, flashcards, the sprint and their results.
+// Quiz setup, the three game modes, flashcards, the sprint and their results.
 #include <algorithm>
 
-#include "map.h"
 #include "matcher.h"
 #include "quiz.h"
 #include "screens_play.h"
@@ -10,7 +9,7 @@ namespace fh {
 
 namespace {
 
-const char* const kModeTitles[] = {"Name the Flag", "Pick the Flag", "Type the Name", "Flag Hunt", "Find on Map"};
+const char* const kModeTitles[] = {"Name the Flag", "Pick the Flag", "Type the Name"};
 
 /**
  * The places a round draws from: one pack's, or the daily challenge's mix. Only what a quiz asks
@@ -130,14 +129,12 @@ class QuizScreen : public Screen {
         round_(std::move(round)),
         quiz_(std::move(round_.regions), round_.ignored, config,
               round_.pack >= 0 ? app.store.states(round_.packID) : std::map<std::string, ReviewState>(), app.platform.now(),
-              seed(app)),
-        map_(app, 0, kMapTop, kWidth, (app.store.settings.keyHints ? 185 : kHeight) - kMapTop) {
-    if (config.mode == Mode::FindOnMap) mapped_ = map_.load(round_.pack);
+              seed(app)) {
     nextQuestion();
   }
 
   TextMode textMode() const override {
-    bool typing = quiz_.config().mode == Mode::TypeName || quiz_.config().mode == Mode::Hunt;
+    const bool typing = quiz_.config().mode == Mode::TypeName;
     return typing && quiz_.outcome.kind == OutcomeKind::None ? TextMode::Name : TextMode::None;
   }
 
@@ -166,43 +163,18 @@ class QuizScreen : public Screen {
     const Question* q = quiz_.current();
     if (!q) return;
     drawHeader(c);
-    switch (quiz_.config().mode) {
-      case Mode::FlagToName:
-        drawNameTheFlag(c, *q);
-        break;
-      case Mode::NameToFlag:
-        drawPickTheFlag(c, *q);
-        break;
-      case Mode::TypeName:
-        drawTypeName(c, *q);
-        break;
-      case Mode::Hunt:
-        drawHunt(c, *q);
-        break;
-      case Mode::FindOnMap:
-        drawMap(c, *q);
-        break;
-    }
+    const Mode mode = quiz_.config().mode;
+    if (mode == Mode::FlagToName) drawNameTheFlag(c, *q);
+    else if (mode == Mode::NameToFlag) drawPickTheFlag(c, *q);
+    else drawTypeName(c, *q);
   }
 
   std::vector<Hint> hints() override {
     if (finished_ || !quiz_.current()) return {};
-    const Mode mode = quiz_.config().mode;
-    if (quiz_.outcome.kind != OutcomeKind::None) {
-      if (mode == Mode::FindOnMap)
-        return {{"ok", "next"}, {"F", "favourite"}, {"; . , /", "move"}, {"+ -", "zoom"}, {"`", "close"}};
-      return {{"ok", "next"}, {"F", "favourite"}, {"`", "close"}};
-    }
-    switch (mode) {
-      case Mode::TypeName:
-        return {{"a-z", "type"}, {"ok", "check"}, {"tab", hints_ < 2 ? "hint" : "give up"}, {"del", "erase"}, {"`", "close"}};
-      case Mode::Hunt:
-        return {{"a-z", "type"}, {"ok", "guess"}, {"tab", "complete"}, {"; .", "choose"}, {"del", "erase"}, {"`", "close"}};
-      case Mode::FindOnMap:
-        return {{"; . , /", "move"}, {"ok", "pick"}, {"+ -", "zoom"}, {"0", "reset"}, {"`", "close"}};
-      default:
-        return {{"1-4", "answer"}, {"`", "close"}};
-    }
+    if (quiz_.outcome.kind != OutcomeKind::None) return {{"ok", "next"}, {"F", "favourite"}, {"`", "close"}};
+    if (quiz_.config().mode == Mode::TypeName)
+      return {{"a-z", "type"}, {"ok", "check"}, {"tab", hints_ < 2 ? "hint" : "give up"}, {"del", "erase"}, {"`", "close"}};
+    return {{"1-4", "answer"}, {"`", "close"}};
   }
 
   void key(const KeyEvent& e) override {
@@ -226,37 +198,12 @@ class QuizScreen : public Screen {
       if (e.key == Key::Ok) advance();
       else if (e.key == Key::Char && e.ch == 'f') {
         app.store.toggleFavourite(round_.packOf[q->answer], placeOf(app, round_, q->answer));
-      } else if (quiz_.config().mode == Mode::FindOnMap) {
-        keyMap(e);
       }
       return;
     }
-    switch (quiz_.config().mode) {
-      case Mode::FlagToName:
-      case Mode::NameToFlag:
-        if (e.key == Key::Char && e.ch >= '1' && e.ch < '1' + int(q->options.size()))
-          answered(quiz_.answerChoice(q->options[e.ch - '1']));
-        break;
-      case Mode::TypeName:
-        keyTypeName(e);
-        break;
-      case Mode::Hunt:
-        keyHunt(e);
-        break;
-      case Mode::FindOnMap:
-        if (e.key == Key::Ok) {
-          int picked = map_.pick();
-          if (picked < 0) {
-            app.toast("No place under the crosshair", 1200);
-          } else {
-            answered(quiz_.answerTapped(picked));
-            if (!quiz_.outcome.correct()) map_.focus(q->answer);
-          }
-        } else {
-          keyMap(e);
-        }
-        break;
-    }
+    if (quiz_.config().mode == Mode::TypeName) keyTypeName(e);
+    else if (e.key == Key::Char && e.ch >= '1' && e.ch < '1' + int(q->options.size()))
+      answered(quiz_.answerChoice(q->options[e.ch - '1']));
   }
 
  private:
@@ -264,9 +211,6 @@ class QuizScreen : public Screen {
     field_.text.clear();
     hint_.clear();
     hints_ = 0;
-    suggestions_.clear();
-    selected_ = 0;
-    if (mapped_) map_.reset();
   }
 
   void advance() {
@@ -339,14 +283,11 @@ class QuizScreen : public Screen {
     } else {
       middle = std::to_string(quiz_.index + 1) + " / " + std::to_string(quiz_.questions.size());
     }
-    if (config.mode == Mode::Hunt) middle = "Hunt " + middle;
     drawRoundHeader(app, middle, float(quiz_.progress()),
                     config.isSprint && secondsShown_ <= 10 ? app.colors.danger : app.colors.text);
-    const std::string right = config.mode == Mode::Hunt ? std::to_string(quiz_.huntTilesShown()) + "/6 tiles"
-                                                        : std::to_string(quiz_.correctCount()) + " · streak " +
-                                                              std::to_string(quiz_.streak);
+    const std::string right = std::to_string(quiz_.correctCount()) + " · streak " + std::to_string(quiz_.streak);
     const int w = c.text(F15, right, 308, 21, app.colors.text2, Align::Right);
-    if (config.mode != Mode::Hunt) drawTick(app, 308 - w - 14, 12, app.colors.text2);
+    drawTick(app, 308 - w - 14, 12, app.colors.text2);
   }
 
   /** "Correct! Peru" or "Not quite. The answer was Peru." */
@@ -525,125 +466,12 @@ class QuizScreen : public Screen {
     }
   }
 
-  void drawHunt(Canvas& c, const Question& q) {
-    const bool done = quiz_.outcome.kind != OutcomeKind::None;
-    const int flag = flagOf(round_, q.answer);
-    const FlagInfo info = app.flag(flag);
-    // The box the flag is fitted into: lower down once it's all shown.
-    const int boxX = done ? 9 : 6, boxY = done ? 75 : 47, boxW = done ? 134 : 140, boxH = done ? 97 : 90;
-    const float scale = info.w[kLarge] ? std::min(float(boxW) / info.w[kLarge], float(boxH) / info.h[kLarge]) : 0;
-    const int w = int(info.w[kLarge] * scale + 0.5f), h = int(info.h[kLarge] * scale + 0.5f);
-    const int left = boxX + (boxW - w) / 2, top = boxY + (boxH - h) / 2;
-    if (w > 0 && c.visible(top - 1, h + 2)) {
-      const std::vector<uint8_t>& bytes = app.pixels(flag, kLarge);
-      if (!bytes.empty()) {
-        c.fill(left - 1, top - 1, w + 2, h + 2, app.colors.separator);
-        c.fill(left, top, w, h, info.shaped ? app.colors.specimen : kWhite);
-        c.image(bytes.data(), info.w[kLarge], info.h[kLarge], left, top, w, h, info.shaped);
-      }
-    }
-    for (int k = quiz_.huntTilesShown(); k < kHuntTiles; k++) {
-      const int tile = q.tileOrder[k], col = tile % 3, row = tile / 3;
-      const int x0 = left + col * w / 3, x1 = left + (col + 1) * w / 3, y0 = top + row * h / 2, y1 = top + (row + 1) * h / 2;
-      c.fill(x0, y0, x1 - x0, y1 - y0, kSable);
-      c.text(F19B, std::to_string(k + 1), (x0 + x1) / 2, (y0 + y1) / 2 + 7, kOr, Align::Center);
-    }
-    if (done) {
-      drawVerdict(c, 80, q.answer);
-      return;
-    }
-    if (!quiz_.guesses.empty()) {
-      c.textFit(F15B, "Not " + quiz_.guesses.back(), 76, 154, app.colors.danger, 140, Align::Center);
-      c.text(F15B, "Guess " + std::to_string(quiz_.guesses.size() + 1) + " of 6", 76, 172, app.colors.danger, Align::Center);
-    }
-    // With more than one suggestion everything closes up to fit three.
-    const bool tight = suggestions_.size() > 1;
-    c.text(F19B, "Name this flag", 154, tight ? 61 : 77, app.colors.text);
-    drawField(app, field_.text, "Type a name…", 154, tight ? 69 : 86, 160, tight ? 33 : 38);
-    for (size_t i = 0; i < suggestions_.size() && i < 3; i++) {
-      const int y = tight ? 106 + int(i) * 26 : 129, high = tight ? 24 : 32;
-      const bool on = int(i) == selected_;
-      c.round(154, y, 160, high, 8, on ? app.colors.tint : app.colors.card);
-      c.textFit(F17B, suggestions_[i], 162, y + (high + F17B.cap + 1) / 2, on ? app.colors.onTint : app.colors.text, 146);
-    }
-  }
-
-  void keyHunt(const KeyEvent& e) {
-    int shown = std::min(3, int(suggestions_.size()));
-    if ((e.key == Key::Up || e.key == Key::Down) && shown) {
-      selected_ = (selected_ + (e.key == Key::Up ? shown - 1 : 1)) % shown;
-    } else if (e.key == Key::Tab && shown) {
-      field_.text = suggestions_[selected_];
-      suggestions_ = quiz_.huntSuggestions(field_.text);
-      selected_ = 0;
-    } else if (e.key == Key::Ok) {
-      std::string guess = shown ? suggestions_[selected_] : field_.text;
-      if (guess.empty()) return;
-      size_t before = quiz_.guesses.size();
-      ReviewOut review = quiz_.answerHunt(guess);
-      if (quiz_.outcome.kind != OutcomeKind::None) answered(review);
-      else if (quiz_.guesses.size() > before) app.beep(Beep::Wrong);
-      field_.text.clear();
-      suggestions_.clear();
-      selected_ = 0;
-    } else if (field_.key(e)) {
-      suggestions_ = quiz_.huntSuggestions(field_.text);
-      selected_ = 0;
-    }
-  }
-
-  void drawMap(Canvas& c, const Question& q) {
-    const bool done = quiz_.outcome.kind != OutcomeKind::None;
-    const int height = app.bottom() - kMapTop;
-    map_.setView(kMapTop, height);
-    std::vector<uint16_t> fill(quiz_.regions().size(), app.store.settings.dark ? kGrey700 : kWhite);
-    if (done) {
-      fill[q.answer] = kOr;
-      if (quiz_.outcome.given >= 0) fill[quiz_.outcome.given] = kSable;
-    }
-    if (mapped_) map_.draw(fill);
-    // The flag in the corner, over the map.
-    c.card(5, 38, 60, 45, 6, app.colors.card, app.colors.separator);
-    app.drawFlag(flagOf(round_, q.answer), 11, 44, 48, 33);
-    if (done) {
-      const auto lines = sentences(c, verdictLine(q.answer), 296);
-      const int rows = std::min(3, int(lines.size())), high = rows * 18 + 11, top = app.bottom() - high - 5;
-      c.round(6, top, 308, high, 8, app.colors.card);
-      for (int i = 0; i < rows; i++)
-        c.textFit(F15B, lines[i], 160, top + 19 + i * 18, app.colors.text, 296, Align::Center);
-      return;
-    }
-    // The crosshair that ok picks with.
-    const int cx = 160, cy = kMapTop + height / 2;
-    c.fill(cx - 10, cy - 1, 21, 2, app.colors.text);
-    c.fill(cx - 1, cy - 10, 2, 21, app.colors.text);
-    c.fill(cx - 2, cy - 2, 4, 4, kOr);
-    const std::string ask = "Where is it from?";
-    const int w = c.width(F15B, ask) + 20;
-    c.round(314 - w, 39, w, 28, 14, app.colors.card);
-    c.text(F15B, ask, 304, 58, app.colors.text, Align::Right);
-  }
-
-  void keyMap(const KeyEvent& e) {
-    if (e.key == Key::Up) map_.pan(0, -1);
-    else if (e.key == Key::Down) map_.pan(0, 1);
-    else if (e.key == Key::Left) map_.pan(-1, 0);
-    else if (e.key == Key::Right) map_.pan(1, 0);
-    else if (e.key == Key::Char && (e.ch == '=' || e.ch == '+')) map_.zoom(1.8f);
-    else if (e.key == Key::Char && (e.ch == '-' || e.ch == '_')) map_.zoom(1 / 1.8f);
-    else if (e.key == Key::Char && e.ch == '0') map_.reset();
-  }
-
-  static constexpr int kMapTop = 35;
-
   Round round_;
   Quiz quiz_;
-  PackMap map_;
-  bool mapped_ = false, finished_ = false;
+  bool finished_ = false;
   TextField field_;
   std::string hint_;
-  int hints_ = 0, selected_ = 0, secondsShown_ = 60;
-  std::vector<std::string> suggestions_;
+  int hints_ = 0, secondsShown_ = 60;
   uint32_t answeredAt_ = 0;
 };
 
@@ -834,10 +662,7 @@ class StudyScreen : public Screen {
 class SetupScreen : public ListScreen {
  public:
   SetupScreen(App& app, int pack) : ListScreen(app), pack_(pack) {
-    entries_ = {kStudy, 0, 1, 2, 3};
-    if (app.sd.pack(pack).hasMap) entries_.push_back(4);
-    entries_.push_back(kLength);
-    entries_.push_back(kRepeat);
+    entries_ = {kStudy, 0, 1, 2, kLength, kRepeat};
     selected_ = 1;
   }
 
@@ -858,7 +683,7 @@ class SetupScreen : public ListScreen {
       else if (what == kRepeat) title = "Repeat mistakes", note = retry_ ? "On" : "Off";
       else {
         title = kModeTitles[what];
-        static const char* const notes[] = {"flag → name", "name → flag", "typos ok", "six tiles", "place it"};
+        static const char* const notes[] = {"flag → name", "name → flag", "typos ok"};
         note = notes[what];
       }
       const int w = c.text(F17B, title, 12, y + 21, text);

@@ -1,4 +1,4 @@
-// The Favourites tab.
+// The Favourites tab: your flags in a grid over the whole screen. Typing searches them.
 #include <algorithm>
 
 #include "matcher.h"
@@ -8,204 +8,93 @@ namespace fh {
 
 namespace {
 
-constexpr int kDepthSample = 10;
+constexpr int kColumns = 4;
 
-/** One of each favourite flag, newest first. */
-std::vector<Favourite> shelfFlags(const Store& store) {
-  std::vector<Favourite> out;
-  std::set<int> seen;
-  for (auto it = store.favourites.rbegin(); it != store.favourites.rend(); ++it)
-    if (seen.insert(it->flag).second) out.push_back(*it);
-  return out;
-}
-
-/** The average depth of your deepest flags (up to ten). */
-int shelfDepth(const std::vector<Favourite>& flags) {
-  std::vector<int> depths;
-  for (const auto& f : flags) depths.push_back(f.score10);
-  std::sort(depths.rbegin(), depths.rend());
-  if (depths.size() > size_t(kDepthSample)) depths.resize(kDepthSample);
-  if (depths.empty()) return 0;
-  int sum = 0;
-  for (int d : depths) sum += d;
-  return int(jsRound(sum / 10.0 / depths.size()));
-}
-
-std::string flagCount(size_t n) { return std::to_string(n) + (n == 1 ? " flag" : " flags"); }
-
-// ---- A grid of flags: the unfolded favourites, and the rarest you know ----
-
-class FlagsScreen : public ListScreen {
+class ShelfScreen : public ListScreen {
  public:
-  FlagsScreen(App& app, std::string title, bool favourites) : ListScreen(app), title_(std::move(title)), favourites_(favourites) {
-    resume();
+  explicit ShelfScreen(App& app) : ListScreen(app) { resume(); }
+  int tab() const override { return 1; }
+  /** While searching, digits are text. Before that, 1, 2 and 0 still work. */
+  TextMode textMode() const override { return field_.text.empty() ? TextMode::None : TextMode::Name; }
+  void resume() override { filter(); }
+
+  void draw(Canvas& c) override {
+    c.clear(app.colors.background);
+    const bool searching = !field_.text.empty();
+    const int top = searching ? 44 : 0, rows = 4, high = (kHeight - top) / rows, count = int(flags_.size());
+    if (searching) drawField(app, field_.text, "", 4, 4, 312, 36);
+    if (!count) {
+      if (searching) {
+        c.text(F19B, "Nothing found", kWidth / 2, 140, app.colors.text2, Align::Center);
+      } else {
+        c.text(F19B, "No favourites yet", kWidth / 2, 116, app.colors.text, Align::Center);
+        c.text(F15, "Press F on a flag's page to add it.", kWidth / 2, 142, app.colors.text2, Align::Center);
+      }
+      return;
+    }
+    const int lines = (count + kColumns - 1) / kColumns;
+    first_ = scrollFor(selected_ / kColumns, first_, rows, lines);
+    for (int i = first_ * kColumns; i < count && i < (first_ + rows) * kColumns; i++) {
+      const int x = 1 + (i % kColumns) * 78, y = top + (i / kColumns - first_) * high;
+      if (i == selected_) c.round(x, y + 1, 78, high - 2, 7, app.colors.tint);
+      app.drawFlag(flags_[i], x + 4, y + 5, 70, high - 10);
+    }
+    drawScrollMarks(app, first_, rows, lines, top + 4, kHeight - 4);
   }
 
-  void resume() override {
+  void key(const KeyEvent& e) override {
+    const int count = int(flags_.size());
+    // , and / are the left and right arrows here, also while searching: no flag needs them.
+    const bool left = e.key == Key::Left || (e.key == Key::Char && e.ch == ',');
+    const bool right = e.key == Key::Right || (e.key == Key::Char && e.ch == '/');
+    if (e.key == Key::Back) {
+      if (field_.text.empty()) app.showTab(0);
+      else search("");
+    } else if (e.key == Key::Ok) {
+      if (count) openFlagByImage(app, flags_[selected_]);
+    } else if (left) {
+      if (count) selected_ = (selected_ + count - 1) % count;
+    } else if (right) {
+      if (count) selected_ = (selected_ + 1) % count;
+    } else if (e.key == Key::Up) {
+      if (selected_ >= kColumns) selected_ -= kColumns;
+    } else if (e.key == Key::Down) {
+      if (count) selected_ = std::min(count - 1, selected_ + kColumns);
+    } else if (field_.key(e)) {
+      selected_ = first_ = 0;
+      filter();
+    }
+  }
+
+ private:
+  void search(const std::string& text) {
+    field_.text = text;
+    selected_ = first_ = 0;
+    filter();
+  }
+
+  /** One of each favourite flag, newest first; while searching, those whose names match. */
+  void filter() {
     flags_.clear();
-    if (favourites_) {
-      for (const auto& f : shelfFlags(app.store))
-        if (!level_ || levelForScore(f.score10 / 10.0) == level_) flags_.push_back(f.flag);
-    } else {
-      // The most niche flags you know well, rarest first.
-      std::vector<std::pair<int, int>> known;  // (rank, flag)
-      std::set<int> seen;
-      app.store.eachRecord([&](const std::string&, const std::string&, const Record& r) {
-        if (masteryOf(r.state) >= Mastery::Familiar && r.rank > 0 && seen.insert(r.flag).second)
-          known.push_back({r.rank, r.flag});
+    std::set<int> seen;
+    for (auto it = app.store.favourites.rbegin(); it != app.store.favourites.rend(); ++it)
+      if (seen.insert(it->flag).second) flags_.push_back(it->flag);
+    std::string needle = fold(field_.text);
+    while (!needle.empty() && needle.back() == ' ') needle.pop_back();
+    while (!needle.empty() && needle.front() == ' ') needle.erase(0, 1);
+    if (!needle.empty()) {
+      std::set<int> found;
+      app.sd.search([&](const char* text, int flag) {
+        if (seen.count(flag) && std::string(text).find(needle) != std::string::npos) found.insert(flag);
+        return true;
       });
-      std::sort(known.rbegin(), known.rend());
-      for (size_t i = 0; i < known.size() && i < 5; i++) flags_.push_back(known[i].second);
+      flags_.erase(std::remove_if(flags_.begin(), flags_.end(), [&](int f) { return !found.count(f); }), flags_.end());
     }
     selected_ = std::max(0, std::min(selected_, int(flags_.size()) - 1));
   }
 
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    std::string note;
-    if (favourites_) note = level_ ? std::string(levelTitle(level_)) + " · " + std::to_string(flags_.size()) : flagCount(flags_.size());
-    drawTitle(app, title_, note);
-    const int columns = 5, rows = 2, count = int(flags_.size());
-    const int row = count ? selected_ / columns : 0;
-    first_ = scrollFor(row, first_, rows, (count + columns - 1) / columns);
-    for (int i = first_ * columns; i < count && i < (first_ + rows) * columns; i++) {
-      const int x = 6 + (i % columns) * 62, y = 52 + (i / columns - first_) * 55;
-      if (i == selected_) c.round(x, y, 59, 52, 8, app.colors.tint);
-      app.drawFlag(flags_[i], x + 4, y + 8, 51, 36);
-    }
-    if (count) {
-      const std::string& name = app.flag(flags_[selected_]).name;
-      const Font& font = c.width(F22, name) <= 300 ? F22 : F17B;
-      c.textFit(font, name, 160, count > columns ? std::min(194, app.bottom() - 12) : 164, app.colors.text, 300,
-                Align::Center);
-    } else {
-      c.text(F19B, favourites_ ? "No flags here yet" : "Nothing known well yet", 160, 131, app.colors.text2, Align::Center);
-    }
-    drawScrollMarks(app, first_, rows, (count + columns - 1) / columns, 54, 158);
-  }
-
-  std::vector<Hint> hints() override {
-    if (favourites_) return {{"; . , /", "move"}, {"ok", "open"}, {"1-5", "level"}, {"0", "all"}, {"`", "back"}};
-    return {{"; . , /", "move"}, {"ok", "open"}, {"`", "back"}};
-  }
-
-  void key(const KeyEvent& e) override {
-    int count = int(flags_.size());
-    if (e.key == Key::Back) app.pop();
-    else if (e.key == Key::Ok && count) openFlagByImage(app, flags_[selected_]);
-    else if (e.key == Key::Left && count) selected_ = (selected_ + count - 1) % count;
-    else if (e.key == Key::Right && count) selected_ = (selected_ + 1) % count;
-    else if (e.key == Key::Up && selected_ >= 5) selected_ -= 5;
-    else if (e.key == Key::Down && count) selected_ = std::min(count - 1, selected_ + 5);
-    else if (favourites_ && e.key == Key::Char && e.ch >= '0' && e.ch <= '5') {
-      level_ = e.ch - '0';
-      selected_ = first_ = 0;
-      resume();
-    }
-  }
-
- private:
-  std::string title_;
-  bool favourites_;
+  TextField field_;
   std::vector<int> flags_;
-  int level_ = 0;
-};
-
-// ---- Caught and total at each level ----
-
-class DepthScreen : public Screen {
- public:
-  explicit DepthScreen(App& app) : Screen(app), totals_(app.sd.levelTotals()), caught_(kNicheLevels + 1, 0) {
-    for (const auto& f : shelfFlags(app.store)) caught_[levelForScore(f.score10 / 10.0)]++;
-  }
-
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    drawTitle(app, "By depth");
-    for (int level = 1; level <= kNicheLevels; level++) {
-      const int middle = 56 + (level - 1) * 32;
-      c.text(F17B, levelTitle(level), 12, middle + 6, app.colors.text);
-      c.round(104, middle - 4, 130, 9, 4, app.colors.separator);
-      if (caught_[level] && totals_[level])
-        c.round(104, middle - 4, std::max(9, 130 * caught_[level] / totals_[level]), 9, 4, app.colors.tint);
-      c.text(F15, std::to_string(caught_[level]) + " / " + formatCount(totals_[level]), 308, middle + 5, app.colors.text2,
-             Align::Right);
-    }
-  }
-
-  std::vector<Hint> hints() override { return {{"`", "back"}}; }
-
-  void key(const KeyEvent& e) override {
-    if (e.key == Key::Back) app.pop();
-  }
-
- private:
-  std::vector<int> totals_, caught_;
-};
-
-// ---- Favourites ----
-
-class ShelfScreen : public Screen {
- public:
-  explicit ShelfScreen(App& app) : Screen(app) { resume(); }
-  int tab() const override { return 1; }
-  void resume() override { flags_ = shelfFlags(app.store); }
-
-  void draw(Canvas& c) override {
-    c.clear(app.colors.background);
-    drawTabs(app, 1, false);
-
-    // Your depth, on Or, centred in the room between the tabs and the keys.
-    const int high = flags_.empty() ? 136 : 116, top = (34 + app.bottom() - high) / 2;
-    const int depth = shelfDepth(flags_), level = levelForScore(depth);
-    c.round(6, top, 148, high, 9, kOr);
-    c.text(F15B, "Your depth", 16, top + 20, kSable);
-    c.text(F50, std::to_string(depth), 16, top + 65, kSable);
-    drawLadder(app, 16, top + 80, flags_.empty() ? 0 : level, 24, kSable, kOrDeep);
-    std::string next;
-    if (flags_.empty()) next = "Add favourites to start.";
-    else if (level < kNicheLevels)
-      next = std::to_string(levelFloor(level + 1) - depth) + " to " + levelTitle(level + 1);
-    else next = "As deep as it goes.";
-    int y = top + 104;
-    for (const auto& l : c.wrap(F17B, next, 134)) {
-      if (y > top + high - 6) break;
-      c.text(F17B, l, 16, y, kSable);
-      y += 20;
-    }
-
-    constexpr int x = 162;
-    if (flags_.empty()) {
-      c.text(F22, flagCount(0), x, top + 75, app.colors.text);
-      return;
-    }
-    c.text(F22, flagCount(flags_.size()), x, top + 24, app.colors.text);
-    const int shown = std::min(5, int(flags_.size()));
-    for (int i = 0; i < shown; i++) app.drawFlag(flags_[i].flag, x + i * 31, top + 39, 30, 22);
-    std::string names;
-    for (int i = 0; i < std::min(3, shown); i++) names += (i ? ", " : "") + app.flag(flags_[i].flag).name;
-    if (flags_.size() > 3) names += " and " + std::to_string(flags_.size() - 3) + " more";
-    c.textFit(F14, names, x, top + 81, app.colors.text2, 152);
-    drawLevelTag(app, level, x + levelTagWidth(app, level), top + 92);
-  }
-
-  std::vector<Hint> hints() override {
-    return {{"U", "unfold"}, {"D", "depth"}, {"R", "rarest"}, {"S", "share"}, {"0", "settings"}};
-  }
-
-  void key(const KeyEvent& e) override {
-    if (e.key == Key::Ok) {
-      app.open<FlagsScreen>("Unfolded", true);
-    } else if (e.key == Key::Char) {
-      if (e.ch == 'u') app.open<FlagsScreen>("Unfolded", true);
-      else if (e.ch == 'd') app.open<DepthScreen>();
-      else if (e.ch == 'r') app.open<FlagsScreen>("Rarest flags you know", false);
-      else if (e.ch == 's') app.sharePicture("favourites");
-    }
-  }
-
- private:
-  std::vector<Favourite> flags_;
 };
 
 }  // namespace

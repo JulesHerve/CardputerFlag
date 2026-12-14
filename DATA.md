@@ -31,11 +31,11 @@ means "none". The exact record layouts are the `struct` definitions in `export.p
 | `search.tsv` | Folded "name pack-title" and flag number | streamed while searching |
 | `daily.bin` | Flag of the day: entry `days since 2001-01-01` mod count, as (flag, pack, place) | one record |
 | `pool.bin` | Daily challenge pool sorted by depth, one flag per name, as (flag, depth × 10) | streamed |
-| `m/<pack number>.bin` | A mapped pack's outlines in hundredths of a degree, for Find on Map | one place at a time |
+| `m/<pack number>.bin` | A mapped pack's outlines in hundredths of a degree (not read: the map game was removed) | one place at a time |
 | `m/base.bin` | The world's land behind them, each polygon with its bounds | streamed |
 | `packflags.tsv` | Each pack's collectable flags, for Today's niche picks | streamed |
 | `manifest.txt` | Counts, source commit, and each file's size and CRC32 | at start |
 
 Depth is stored × 10. A flag's level comes from the unrounded value, as in `lib/niche.ts`.
 
-The Atlas tab (milestone 4) will use the same map files.
+The app no longer draws maps.

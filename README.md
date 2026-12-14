@@ -4,10 +4,10 @@ A flag-learning game for the **M5Stack Cardputer ADV** with a 2.8" screen: 3,457
 from the countries of the world down to municipalities, pirate flags and heads of state. It works
 with no phone, account or internet. C++ and PlatformIO.
 
-![Six screens: Learn, a flag's page in the dark theme, naming a flag, typing a name, the map and Favourites](docs/screens.png)
+![Six screens: Learn, a flag's page in the dark theme, naming a flag, typing a name, a pack and Favourites](docs/screens.png)
 
-- **Learn** by category and pack, with flashcards, five quiz games and a 60-second sprint.
-- **Keep** your favourites, and see how niche your collection is.
+- **Learn** by category and pack, with flashcards, three quiz games and a 60-second sprint.
+- **Keep** your favourites in a grid over the whole screen; type to search them.
 - **Search** any flag, place or pack by typing.
 
 Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key in
@@ -23,7 +23,7 @@ Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key
 ## Screen and wiring
 
 The app is drawn for the display on its side (320x240). The keys that work on each screen are
-listed along the bottom; "Key hints" in settings turns that bar off. Touch is not used.
+listed along the bottom (except on Favourites); "Key hints" in settings turns that bar off. Touch is not used.
 
 The Cardputer's own screen stays off. If the big one isn't connected, press `G0` to get a
 shrunken copy on the small one until the next restart.
@@ -69,19 +69,15 @@ password is stored on the device, never on the card). Quizzes and flashcards ask
 | `` ` `` | back |
 | `0` | settings (from any tab): light or dark, sound on or off (off unless switched on), key hints, brightness, idle screen, clock, time zone |
 | `/` | search (on Learn) |
+| `a`-`z` | search your flags (on Favourites) |
 | `G0` | turn the small screen's copy on or off |
 | `F` `S` | favourite, save a picture to `/fh/share` |
 | `P` | packs (on a flag page) |
-| `O` `I` `R` | sort, invert, reset progress (on a pack) |
-| `U` `D` `R` | unfold, by depth, rarest (on Favourites) |
+| `R` | reset progress (on a pack) |
 | `1`-`4` | answer a quiz, or rate a flashcard |
-| `tab` | hint when typing; complete a name in Flag Hunt |
-| `+` `-` `0` | zoom in, out, reset (Find on Map) |
+| `tab` | hint when typing |
 
 While a text box has the cursor, letters are text. Hold `fn` to use the arrows there.
-
-The clock has no battery of its own: set it under settings, by hand or over Wi-Fi (the
-password is stored on the device, never on the card). Quizzes and flashcards ask for it.
 
 ## Developing
 

@@ -9,11 +9,11 @@
 namespace fh {
 
 /** Where the key bar starts for these keys: one line, two, or (with none) off the screen. */
-int keyBarTop(App& app, const std::vector<Hint>& hints);
-void drawKeyBar(App& app, const std::vector<Hint>& hints);
+int keyBarTop(App& app, const std::vector<Hint>& hints, bool small = false);
+void drawKeyBar(App& app, const std::vector<Hint>& hints, bool small = false);
 
-/** The pills along the top of the two tab screens. Learn also has one for search. */
-void drawTabs(App& app, int active, bool search);
+/** The pills along the top of Learn: the two tabs and search. */
+void drawTabs(App& app);
 /** A screen's title, top left, with an optional note at the right. */
 void drawTitle(App& app, const std::string& title, const std::string& note = "");
 
