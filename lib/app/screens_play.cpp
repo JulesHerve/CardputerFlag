@@ -707,10 +707,6 @@ class SetupScreen : public ListScreen {
     } else if (what == kRepeat && change) {
       retry_ = !retry_;
     } else if (e.key == Key::Ok) {
-      if (!app.platform.clockSet()) {
-        app.toast("Set the clock first: press 0");
-        return;
-      }
       if (what == kStudy) {
         app.swapTo<StudyScreen>(pack_);
         return;

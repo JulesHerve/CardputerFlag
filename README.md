@@ -56,8 +56,11 @@ file out of git (it may hold Wi-Fi details):
 If the computer can't talk to the board, switch it off, hold `G0`, plug in USB, then let go.
 Without a card reader, `python tools/device.py --port COM3 card` copies the flags over USB.
 
-The clock has no battery of its own: set it under settings, by hand or over Wi-Fi (the
-password is stored on the device, never on the card). Quizzes and flashcards ask for it.
+The clock has no battery of its own, and nothing needs it. Without a clock, each time the
+Cardputer is switched on counts as one day for review dates, so quizzes and flashcards still
+space out. Set the clock under settings, by hand or over Wi-Fi (the password is stored on the
+device, never on the card), only to see the time and date on the idle screen and real days in
+the review dates.
 
 ## Keys
 

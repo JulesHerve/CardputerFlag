@@ -112,7 +112,19 @@ struct DevicePlatform : fh::Platform {
     if (LittleFS.exists(path.c_str())) LittleFS.remove(path.c_str());
   }
 
+  // The Cardputer forgets the time whenever it is switched off. Time still has to pass for
+  // review dates, so with no clock each switch-on counts as one day after the last one.
+  int64_t sessionStart = int64_t(kEarliest) * 1000;
+
+  void startSession() {
+    const std::string saved = load("lasttime");
+    int64_t last = saved.empty() ? 0 : std::atoll(saved.c_str());
+    sessionStart = std::max(last, int64_t(kEarliest) * 1000) + 86400000;
+    save("lasttime", std::to_string(sessionStart));
+  }
+
   int64_t now() override {
+    if (!clockSet()) return sessionStart + millis();
     timeval tv;
     gettimeofday(&tv, nullptr);
     return int64_t(tv.tv_sec) * 1000 + tv.tv_usec / 1000;
@@ -147,6 +159,12 @@ struct DevicePlatform : fh::Platform {
   void setEpoch(time_t seconds) {
     timeval tv = {seconds, 0};
     settimeofday(&tv, nullptr);
+    rememberTime();
+  }
+
+  /** The real time, kept so that the days counted without a clock carry on from it. */
+  void rememberTime() {
+    if (clockSet()) save("lasttime", std::to_string(int64_t(time(nullptr)) * 1000));
   }
 
   void setTimeZone(const std::string& posix) override {
@@ -276,6 +294,7 @@ struct DevicePlatform : fh::Platform {
     if (asked) sntp_stop();
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
+    if (done) rememberTime();
     return done ? 1 : -1;
   }
 
@@ -597,6 +616,7 @@ void setup() {
   M5Cardputer.Display.setBrightness(0);
   M5Cardputer.Speaker.setVolume(110);
   LittleFS.begin(true);
+  platform.startSession();
   // The big screen and the card share a bus: keep the card deselected, set the screen up
   // first (it restarts Arduino's SPI), then mount.
   pinMode(kSdCs, OUTPUT);

@@ -506,9 +506,12 @@ class FlagScreen : public Screen {
       add("Nicheness", std::to_string(region_.rank) + "/" + std::to_string(app.sd.rankedCount()));
     if (region_.quizzable) {
       add("Your progress", seen_ ? masteryTitle(masteryOf(record_.state)) : "New");
-      if (seen_ && record_.state.lastReviewed >= 0 && app.platform.clockSet()) {
+      if (seen_ && record_.state.lastReviewed >= 0) {
+        // With no clock set, each time the Cardputer is switched on counts as a day.
+        const bool real = app.platform.clockSet();
         int64_t days = (record_.state.due - app.platform.now() + kDayMs - 1) / kDayMs;
-        add("Next review", days <= 0 ? "Now" : days == 1 ? "Tomorrow" : "In " + std::to_string(int(days)) + " days");
+        add("Next review", days <= 0 ? "Now" : days == 1 ? (real ? "Tomorrow" : "Next time") :
+                               "In " + std::to_string(int(days)) + (real ? " days" : " visits"));
       }
       if (seen_ && masteryOf(record_.state) == Mastery::Familiar && !record_.state.typed)
         add("To master it", "Type its name in Type the Name.");

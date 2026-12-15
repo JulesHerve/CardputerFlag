@@ -45,7 +45,8 @@ struct SimPlatform : Platform {
     return true;
   }
   void remove(const std::string& name) override { files.erase(name); }
-  int64_t now() override { return clock + elapsed; }
+  // With no clock set, a day is added at each start, as on the device.
+  int64_t now() override { return set ? clock + elapsed : (1735689600LL + 86400) * 1000 + elapsed; }
   uint32_t ticks() override { return elapsed; }
   bool clockSet() override { return set; }
   // The simulator's time zone is UTC.
