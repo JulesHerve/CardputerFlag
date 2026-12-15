@@ -295,6 +295,59 @@ void SettingsScreen::key(const KeyEvent& e) {
 
 // ---- Idle and messages ----
 
+/** The flag's main colour, exactly as the flag has it: the commonest strong colour in its
+ *  picture. A flag with no strong colour gets its commonest one. */
+uint16_t vividMainColour(App& app, int flag, bool& darkInk) {
+  struct Bin {
+    uint32_t n = 0, r = 0, g = 0, b = 0;
+  };
+  std::vector<Bin> bins(512);
+  const FlagInfo info = app.flag(flag);
+  const std::vector<uint8_t>& bytes = app.pixels(flag, kTiny);
+  const size_t count = std::min(bytes.size() / 2, size_t(info.w[kTiny]) * info.h[kTiny]);
+  for (size_t i = 0; i < count; i++) {
+    const uint16_t c = uint16_t((bytes[i * 2] << 8) | bytes[i * 2 + 1]);
+    if (info.shaped && c == 0xF81F) continue;
+    const int r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+    Bin& bin = bins[(r >> 5) << 6 | (g >> 5) << 3 | (b >> 5)];
+    bin.n++, bin.r += r, bin.g += g, bin.b += b;
+  }
+  auto saturation = [](const Bin& bin) {
+    const int r = int(bin.r / bin.n), g = int(bin.g / bin.n), b = int(bin.b / bin.n);
+    const int hi = std::max({r, g, b}), lo = std::min({r, g, b});
+    return hi ? (hi - lo) * 100 / hi : 0;
+  };
+  int best = -1;
+  for (int pass = 0; pass < 2 && best < 0; pass++) {
+    for (int i = 0; i < 512; i++) {
+      if (!bins[i].n) continue;
+      if (pass == 0 && (saturation(bins[i]) < 45 || bins[i].g + bins[i].r + bins[i].b < bins[i].n * 120)) continue;
+      if (best < 0 || bins[i].n > bins[best].n) best = i;
+    }
+  }
+  // The flag's own colour: the exact shade that fills most of that colour's area.
+  uint16_t shade = 0xFFFF;
+  if (best >= 0) {
+    std::vector<std::pair<uint16_t, int>> shades;
+    for (size_t i = 0; i < count; i++) {
+      const uint16_t c = uint16_t((bytes[i * 2] << 8) | bytes[i * 2 + 1]);
+      if (info.shaped && c == 0xF81F) continue;
+      const int r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
+      if (((r >> 5) << 6 | (g >> 5) << 3 | (b >> 5)) != best) continue;
+      auto at = std::find_if(shades.begin(), shades.end(), [&](const std::pair<uint16_t, int>& s) { return s.first == c; });
+      if (at == shades.end()) shades.emplace_back(c, 1);
+      else at->second++;
+    }
+    int most = 0;
+    for (const auto& s : shades)
+      if (s.second > most) most = s.second, shade = s.first;
+  }
+  const int ri = ((shade >> 11) & 31) * 255 / 31, gi = ((shade >> 5) & 63) * 255 / 63, bi = (shade & 31) * 255 / 31;
+  // Dark ink on a light colour, white on a dark one.
+  darkInk = (ri * 299 + gi * 587 + bi * 114) / 1000 > 140;
+  return shade;
+}
+
 class IdleScreen : public Screen {
  public:
   explicit IdleScreen(App& app) : Screen(app) {
@@ -303,25 +356,27 @@ class IdleScreen : public Screen {
     favourite_ = !favourites.empty();
     if (favourite_) flag_ = favourites[pick % favourites.size()].flag;
     else if (app.sd.flagCount()) flag_ = int(pick % uint32_t(app.sd.flagCount()));
+    bool dark = false;
+    if (flag_ >= 0) background_ = vividMainColour(app, flag_, dark);
+    ink_ = dark ? rgb(0x000000) : rgb(0xFFFFFF);
   }
 
   void draw(Canvas& c) override {
-    c.clear(kSable);
+    c.clear(background_);
     if (flag_ >= 0) {
-      drawFieldCard(app, flag_, 8, 30, 150, 150, 134, 92);
+      app.drawFlag(flag_, 8, 36, 150, 136, 3, rgb(0xFFFFFF));
       const std::string& name = app.flag(flag_).name;
       const Font& font = c.width(F22, name) <= 152 ? F22 : F17B;
-      c.textFit(font, name, 83, 204, kPaper, 152, Align::Center);
+      c.textFit(font, name, 83, 204, ink_, 152, Align::Center);
     }
     constexpr int x = 239;
-    const uint16_t soft = rgb(0xBDBDBD);
     if (app.platform.clockSet()) {
       const LocalTime t = app.localNow();
-      c.text(F50, clockText(t), x, 96, kPaper, Align::Center);
-      c.text(F19B, shortDate(t), x, 123, soft, Align::Center);
+      c.text(F50, clockText(t), x, 96, ink_, Align::Center);
+      c.text(F19B, shortDate(t), x, 123, ink_, Align::Center);
     }
-    if (favourite_) c.text(F15B, "A favourite", x, 160, soft, Align::Center);
-    c.text(F15, "Press any key", x, 181, soft, Align::Center);
+    if (favourite_) c.text(F15B, "A favourite", x, 160, ink_, Align::Center);
+    c.text(F15, "Press any key", x, 181, ink_, Align::Center);
   }
 
   void key(const KeyEvent&) override {}
@@ -329,6 +384,7 @@ class IdleScreen : public Screen {
  private:
   int flag_ = -1;
   bool favourite_ = false;
+  uint16_t background_ = kSable, ink_ = kPaper;
 };
 
 class MessageScreen : public Screen {
