@@ -68,6 +68,26 @@ class SdFolder(unittest.TestCase):
                 expected += w * h * 2
             self.assertEqual((SD / f"img_{code}.bin").stat().st_size, expected)
 
+    def test_every_fact_reaches_its_place(self):
+        facts = json.loads(export.FACTS.read_text(encoding="utf-8"))
+        told = 0
+        for number, entry in enumerate(self.entries):
+            keys = [f"{entry['id']}/{r['id']}" for r in read_json(f"{entry['id']}.json")["regions"]]
+            path = SD / "f" / f"{number}.bin"
+            if not any(key in facts for key in keys):
+                self.assertFalse(path.exists(), path)
+                continue
+            data = path.read_bytes()
+            magic, _, size, count = export.HEADER.unpack_from(data)
+            self.assertEqual((magic, size, count), (b"FHFC", export.FACT_REC.size, len(keys)))
+            for i, key in enumerate(keys):
+                at, length = export.FACT_REC.unpack_from(data, export.HEADER.size + i * size)
+                expected = export.fact_text(facts[key]) if key in facts else ""
+                self.assertEqual(data[at : at + length].decode("utf-8"), expected, key)
+                self.assertLessEqual(length, 4096, key)  # more than the device reads
+                told += key in facts
+        self.assertEqual(told, len(facts))
+
     def test_every_place_matches_its_pack(self):
         self.assertEqual([string(self.pack_strings, p[0]) for p in self.packs], [e["id"] for e in self.entries])
         for number, entry in enumerate(self.entries):

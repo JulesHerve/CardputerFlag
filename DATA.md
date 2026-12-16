@@ -34,6 +34,7 @@ means "none". The exact record layouts are the `struct` definitions in `export.p
 | `pool.bin` | Daily challenge pool sorted by depth, one flag per name, as (flag, depth × 10) | streamed |
 | `m/<pack number>.bin` | A mapped pack's outlines in hundredths of a degree (not read: the map game was removed) | one place at a time |
 | `m/base.bin` | The world's land behind them, each polygon with its bounds | streamed |
+| `f/<pack number>.bin` | What is known about a pack's places, from `data/facts.json`: where each place's text is, then the texts, seven lines each (capital, year adopted, population, area, local name, meaning, article) | one place at a time |
 | `packflags.tsv` | Each pack's collectable flags, for Today's niche picks | streamed |
 | `manifest.txt` | Counts, source commit, and each file's size and CRC32 | at start |
 

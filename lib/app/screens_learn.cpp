@@ -1,5 +1,6 @@
 // Learn: categories, search, a pack and a flag's page.
 #include <algorithm>
+#include <cstring>
 
 #include "map.h"
 #include "matcher.h"
@@ -442,6 +443,35 @@ class FlagScreen : public Screen {
 
  private:
   static constexpr int kColumn = 148, kRoom = 166;
+  // The lines of f/<pack>.bin's text for a place.
+  enum Fact { kCapital, kAdopted, kPopulation, kArea, kLocal, kMeaning, kArticle, kFacts };
+
+  /** What fetch_facts.py found about this place, if anything. */
+  // Only asked for once "more" is pressed: reading them takes too long to do for every flag opened.
+  void loadFacts() {
+    if (factsRead_) return;
+    factsRead_ = true;
+    const std::string file = "f/" + std::to_string(pack_) + ".bin";
+    uint8_t header[12], record[8];
+    if (!app.sd.read(file, 0, header, sizeof(header)) || std::memcmp(header, "FHFC", 4)) return;
+    auto word = [](const uint8_t* p) {
+      return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+    };
+    if (uint32_t(regionIndex_) >= word(header + 8) ||
+        !app.sd.read(file, 12 + uint32_t(regionIndex_) * 8, record, sizeof(record)))
+      return;
+    const uint32_t length = word(record + 4);
+    if (!length || length > 4096) return;
+    std::string text(length, '\0');
+    if (!app.sd.read(file, word(record), &text[0], length)) return;
+    size_t from = 0;
+    for (int i = 0; i < kFacts; i++) {
+      const size_t to = text.find('\n', from);
+      facts_[i] = text.substr(from, to == std::string::npos ? to : to - from);
+      if (to == std::string::npos) break;
+      from = to + 1;
+    }
+  }
 
   /** The name, in up to three lines. Returns the last baseline and counts the lines. */
   int drawName(Canvas& c, int& count) {
@@ -515,6 +545,7 @@ class FlagScreen : public Screen {
   }
 
   void drawDetails(Canvas& c, int y) {
+    loadFacts();
     // Everything else the phone's page shows, flowed into pages of lines.
     std::vector<std::pair<std::string, bool>> lines;  // text, heading
     auto add = [&](const std::string& heading, const std::string& body) {
@@ -522,7 +553,11 @@ class FlagScreen : public Screen {
       lines.push_back({heading, true});
       for (const auto& l : c.wrap(F15B, body, kRoom - 6)) lines.push_back({l, false});
     };
-    add("Local name", region_.localName);
+    add("Local name", region_.localName.empty() ? facts_[kLocal] : region_.localName);
+    add("Capital", facts_[kCapital]);
+    add("Flag adopted", facts_[kAdopted]);
+    add("Population", facts_[kPopulation]);
+    add("Area", facts_[kArea]);
     std::string aliases;
     for (size_t i = 0; i < region_.aliases.size() && i < 4; i++) aliases += (i ? ", " : "") + region_.aliases[i];
     add("Also known as", aliases);
@@ -545,8 +580,29 @@ class FlagScreen : public Screen {
     const int perPage = std::max(3, (app.bottom() - 6 - (y + 19)) / 19 + 1);
     for (size_t i = perPage - 1; i < lines.size(); i += perPage)
       if (lines[i].second) lines.insert(lines.begin() + i, {"", false});
-    pages_ = std::max(1, int(lines.size() + perPage - 1) / perPage);
+    const int narrow = std::max(1, int(lines.size() + perPage - 1) / perPage);
+    // What the flag means reads across the whole width, on pages after these.
+    std::vector<std::pair<std::string, bool>> wide;  // text, the source line
+    if (!facts_[kMeaning].empty()) {
+      for (const auto& l : c.wrap(F15B, facts_[kMeaning], kWidth - 20)) wide.push_back({l, false});
+      for (const auto& l : c.wrap(F14, "Wikipedia, " + facts_[kArticle] + " (CC BY-SA)", kWidth - 20))
+        wide.push_back({l, true});
+    }
+    const int perWide = std::max(3, (app.bottom() - 6 - 70) / 19 + 1);
+    pages_ = narrow + int(wide.size() + perWide - 1) / perWide;
     page_ = std::min(page_, pages_);
+    if (page_ > narrow) {
+      c.fill(0, 30, kWidth, app.bottom() - 30, app.colors.background);
+      c.textFit(F19B, region_.name, 10, 46, app.colors.text, kWidth - 24);
+      const int from = (page_ - narrow - 1) * perWide;
+      for (int row = 0; row < perWide && from + row < int(wide.size()); row++) {
+        const auto& line = wide[from + row];
+        c.textFit(line.second ? F14 : F15B, line.first, 10, 70 + row * 19,
+                  line.second ? app.colors.text2 : app.colors.text, kWidth - 20);
+      }
+      drawScrollMarks(app, page_ - 1, 1, pages_, 70, app.bottom() - 6);
+      return;
+    }
     const int at = (page_ - 1) * perPage;
     for (int row = 0; row < perPage && at + row < int(lines.size()); row++) {
       const auto& line = lines[at + row];
@@ -557,10 +613,11 @@ class FlagScreen : public Screen {
   }
 
   int pack_, regionIndex_;
+  std::string facts_[kFacts];
   Region region_;
   FlagInfo info_;
   Record record_;
-  bool seen_ = false;
+  bool seen_ = false, factsRead_ = false;
   int page_ = 0, pages_ = 1;
 };
 

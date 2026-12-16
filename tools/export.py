@@ -44,6 +44,8 @@ REGION_REC = struct.Struct("<6IHHHBBxx")
 PACK_REC = struct.Struct("<10IHHHBBBx")
 HEADER = struct.Struct("<4sHHI")  # magic, format version, record size, record count
 BIG_REC = struct.Struct("<IIHH")  # where the packed picture is in big.bin, its length, width, height
+FACT_REC = struct.Struct("<II")  # where a place's facts are in its pack's file, and their length
+FACTS = ROOT / "data" / "facts.json"  # written by fetch_facts.py
 
 
 class Problems(list):
@@ -150,6 +152,42 @@ def pack_runs(data: bytes) -> bytes:
             length -= step
     flush()
     return bytes(out)
+
+
+def amount(value: float) -> str:
+    """A count or size, short enough for the flag page."""
+    for scale, word in ((1e9, "billion"), (1e6, "million")):
+        if value >= scale:
+            return f"{value / scale:.3g} {word}"
+    if value >= 100:
+        return f"{round(value):,}"
+    return f"{value:.3g}"
+
+
+def fact_text(fact: dict) -> str:
+    """A place's facts as the seven lines the flag page reads; a missing one is left empty."""
+    population = area = ""
+    if fact.get("population"):
+        population = amount(fact["population"]) + (f" ({fact['counted']})" if fact.get("counted") else "")
+    if fact.get("area"):
+        area = amount(fact["area"]) + " km²"
+    lines = [fact.get("capital", ""), str(fact.get("adopted", "")), population, area, fact.get("local", ""),
+             fact.get("meaning", ""), fact.get("article", "")]
+    return "\n".join(line.replace("\n", " ") for line in lines)
+
+
+def facts_file(places: list, facts: dict) -> bytes | None:
+    """f/<pack>.bin: where each place's text is and how long, then the texts. None if no
+    place in the pack has any."""
+    texts = [fact_text(facts[key]).encode("utf-8") if key in facts else b"" for key in places]
+    if not any(texts):
+        return None
+    at = HEADER.size + len(texts) * FACT_REC.size
+    rows = []
+    for text in texts:
+        rows.append(FACT_REC.pack(at, len(text)))
+        at += len(text)
+    return HEADER.pack(b"FHFC", FORMAT_VERSION, FACT_REC.size, len(rows)) + b"".join(rows) + b"".join(texts)
 
 
 def load_json(path: Path, problems: Problems):
@@ -306,6 +344,8 @@ def export(app: Path, out: Path) -> dict:
         shutil.rmtree(staging)
     (staging / "p").mkdir(parents=True)
     (staging / "m").mkdir()
+    (staging / "f").mkdir()
+    facts = json.loads(FACTS.read_text(encoding="utf-8")) if FACTS.is_file() else {}
 
     def write(name, data):
         (staging / name).write_bytes(data)
@@ -407,6 +447,9 @@ def export(app: Path, out: Path) -> dict:
         write(f"p/{number}.bin", data)
         if pack.get("hasMap") is not False:
             write(f"m/{number}.bin", pack_map(pack))
+        told = facts_file([f"{pack['id']}/{r['id']}" for r in pack["regions"]], facts)
+        if told:
+            write(f"f/{number}.bin", told)
 
         place = info["place"]
         country_flag = entry.get("countryFlag")

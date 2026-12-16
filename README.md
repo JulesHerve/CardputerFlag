@@ -10,6 +10,8 @@ with no phone, account or internet. C++ and PlatformIO.
 - **Keep** your favourites in a grid under the top bar; type to search them.
 - **Search** any flag, place or pack by typing.
 - **Find** a place on a map from its flag's page.
+- **Read** a place's capital, population, area and local name, when its flag was adopted and what
+  the colours mean, where those are known (`; .` on a flag page).
 
 Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key in
 [docs/controls.pdf](docs/controls.pdf).
@@ -105,6 +107,7 @@ The flag data, the fonts and the rules come from the Flag Hunter phone app, whic
 repository (`flagapp`). Building and flashing don't need it. Rebuilding the data or checking the
 rules against it does: put a checkout next to this one, or point `FLAGAPP` at one.
 
+    python tools/fetch_facts.py <cache>   refresh data/facts.json from Wikidata and Wikipedia
     python tools/export.py         rebuild sd/fh after the app's flags change (see DATA.md)
     python tools/test_export.py    check sd/fh against the app
     python test/run.py             the app's test cases and 108,000 comparisons with it
@@ -117,6 +120,11 @@ Every pack is open; building with `-DFH_UNLOCK_ALL=0` locks the paid ones.
 ## Data & licences
 
 - Boundaries: [Natural Earth](https://www.naturalearthdata.com), public domain.
+- Capitals, populations, areas and local names: [Wikidata](https://www.wikidata.org), CC0.
+- Adoption years: the fact boxes of English Wikipedia's flag articles, else Wikidata.
+- What colours and symbols mean: shortened excerpts from English Wikipedia articles, under
+  [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Each names its article, in
+  [`data/facts.json`](data/facts.json) and on the device, and stays under that licence.
 - Country and territory flags: hampusborgos/country-flags (public domain, from Wikimedia Commons).
 - Subdivision flags: amckenna41/iso3166-flags (MIT-licensed collection of Wikimedia Commons
   files; licences vary per file), plus a few from Wikimedia Commons via Wikidata.
