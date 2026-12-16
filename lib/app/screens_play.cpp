@@ -103,6 +103,10 @@ class ResultsScreen : public ListScreen {
 
   std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "flag"}, {"A", "again"}, {"`", "done"}}; }
 
+  Status status() override {
+    return {"Results", std::to_string(correct_) + " / " + std::to_string(total_), "Best run " + std::to_string(best_), -1};
+  }
+
   void key(const KeyEvent& e) override {
     if (move(e, int(rows_.size()))) return;
     if (e.key == Key::Back) app.pop();
@@ -167,6 +171,22 @@ class QuizScreen : public Screen {
     if (mode == Mode::FlagToName) drawNameTheFlag(c, *q);
     else if (mode == Mode::NameToFlag) drawPickTheFlag(c, *q);
     else drawTypeName(c, *q);
+  }
+
+  Status status() override {
+    if (finished_ || !quiz_.current()) return {};
+    Status s;
+    s.title = kModeTitles[int(quiz_.config().mode)];
+    s.big = "Score " + std::to_string(quiz_.correctCount());
+    s.line = "Streak " + std::to_string(quiz_.streak);
+    if (quiz_.config().isSprint) {
+      const int seconds = int((quiz_.timeRemaining(app.platform.now()) + 999) / 1000);
+      s.line += " \xC2\xB7 " + std::to_string(seconds) + "s left";
+      s.timeLeft = std::max(0, std::min(60, seconds)) / 60.0f;
+    } else {
+      s.line += " \xC2\xB7 " + std::to_string(quiz_.index + 1) + " of " + std::to_string(quiz_.questions.size());
+    }
+    return s;
   }
 
   std::vector<Hint> hints() override {
@@ -320,7 +340,8 @@ class QuizScreen : public Screen {
   void drawNameTheFlag(Canvas& c, const Question& q) {
     const bool done = quiz_.outcome.kind != OutcomeKind::None;
     drawFieldCard(app, flagOf(round_, q.answer), 6, 48, 136, 150, 120, 82);
-    c.textFit(F17B, done ? verdictTitle() : "Which flag is this?", 150, 61,
+    const char* const ask = c.width(F17B, "Which flag is this?") <= 164 ? "Which flag is this?" : "Which flag?";
+    c.textFit(F17B, done ? verdictTitle() : ask, 150, 61,
               done && !quiz_.outcome.correct() ? app.colors.danger : app.colors.text, 164);
     for (size_t i = 0; i < q.options.size(); i++) {
       const int y = 67 + int(i) * 34, choice = q.options[i];
@@ -441,7 +462,8 @@ class QuizScreen : public Screen {
     const int lift = hint_.empty() ? 0 : 24;
     c.text(F22, "Which flag", 164, 82 - lift, app.colors.text);
     c.text(F22, "is this?", 164, 105 - lift, app.colors.text);
-    drawField(app, field_.text, "Type the name…", 164, 120 - lift, 150, 38);
+    drawField(app, field_.text, c.width(F15B, "Type the name…") <= 126 ? "Type the name…" : "Name…", 164, 120 - lift,
+              150, 38);
     int y = 176 - lift;
     for (const auto& l : c.wrap(F14B, hint_, 150)) {
       if (y > app.bottom() - 4) break;
@@ -571,6 +593,13 @@ class StudyScreen : public Screen {
       c.text(F15B, "How well did", x, y, app.colors.text2);
       c.text(F15B, "you know it?", x, y + 18, app.colors.text2);
     }
+  }
+
+  Status status() override {
+    const std::string knew = "Knew " + std::to_string(knew_) + " \xC2\xB7 hard " + std::to_string(hard_) +
+                             " \xC2\xB7 again " + std::to_string(again_);
+    if (at_ >= int(deck_.size())) return {"Flashcards", "Done", knew, -1};
+    return {"Flashcards", "Card " + std::to_string(at_ + 1) + " of " + std::to_string(deck_.size()), knew, -1};
   }
 
   std::vector<Hint> hints() override {

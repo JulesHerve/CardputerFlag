@@ -173,9 +173,9 @@ struct DevicePlatform : fh::Platform {
     tzset();
   }
 
-  // The small screen is off. G0 makes it a shrunken copy of the big one, in case the big
-  // one is unplugged; that lasts until the next restart.
-  bool mirror = false;
+  // G0 makes the small screen a shrunken copy of the big one, in case the big one is
+  // unplugged; that lasts until the next restart.
+  bool mirror = false, smallOn = true;
   int light = 100;
 
   void present(const uint16_t* rows, int top, int count) override {
@@ -204,7 +204,21 @@ struct DevicePlatform : fh::Platform {
   void toggleMirror() {
     mirror = !mirror;
     M5Cardputer.Display.fillScreen(TFT_BLACK);
-    M5Cardputer.Display.setBrightness(mirror ? light : 0);
+    lightSmall();
+  }
+
+  void lightSmall() { M5Cardputer.Display.setBrightness(mirror || smallOn ? light : 0); }
+
+  // Its own screen shows the score, the battery and the keys, unless it is mirroring.
+  void presentSmall(const uint16_t* rows, int top, int count) override {
+    if (mirror) return;
+    for (int y = 0; y < count; y++)
+      M5Cardputer.Display.pushImage(0, top + y, 240, 1, reinterpret_cast<const lgfx::rgb565_t*>(rows + y * fh::kWidth));
+  }
+
+  void smallPower(bool on) override {
+    smallOn = on;
+    lightSmall();
   }
 
   void tone(float frequency, int ms, bool first) { M5Cardputer.Speaker.tone(frequency, ms, 0, first); }
@@ -231,7 +245,7 @@ struct DevicePlatform : fh::Platform {
 
   void brightness(int level) override {
     light = level;
-    M5Cardputer.Display.setBrightness(mirror ? level : 0);
+    lightSmall();
     bigscreen::brightness(level);
   }
   int battery() override { return M5Cardputer.Power.getBatteryLevel(); }
@@ -446,8 +460,28 @@ void writeAll(const uint8_t* data, size_t length) {
   }
 }
 
-/** "put <path> <size>": the file follows in 4096-byte pieces, each answered with a dot. */
-void receiveFile(const String& path, uint32_t size) {
+/** "crc <path>": the file's length and checksum, so a copy cut short can be carried on. */
+void checkFile(const String& path) {
+  File file = cardMounted ? SD.open("/fh/" + path, FILE_READ) : File();
+  if (!file) {
+    Serial.println("CRC -1 0");
+    return;
+  }
+  static uint8_t buffer[4096];
+  uint32_t crc = 0, length = 0;
+  while (true) {
+    const int n = file.read(buffer, sizeof(buffer));
+    if (n <= 0) break;
+    crc = esp_rom_crc32_le(crc, buffer, n);
+    length += n;
+  }
+  file.close();
+  Serial.printf("CRC %u %08x\n", unsigned(length), unsigned(crc));
+}
+
+/** "put <path> <size>": the file follows in 4096-byte pieces, each answered with a dot.
+ *  "add" is the same but puts them after what the file already has. */
+void receiveFile(const String& path, uint32_t size, bool append) {
   if (!cardMounted) {
     Serial.println("ERR no card");
     return;
@@ -456,7 +490,7 @@ void receiveFile(const String& path, uint32_t size) {
   SD.mkdir("/fh");
   String full = "/fh/" + path;
   for (int at = full.indexOf('/', 4); at > 0; at = full.indexOf('/', at + 1)) SD.mkdir(full.substring(0, at));
-  File file = SD.open(full, FILE_WRITE);
+  File file = SD.open(full, append ? FILE_APPEND : FILE_WRITE);
   if (!file) {
     Serial.println("ERR cannot write");
     return;
@@ -575,11 +609,13 @@ void command(String line) {
   } else if (name == "size") {
     File file = cardMounted && safePath(rest) ? SD.open("/fh/" + rest, FILE_READ) : File();
     Serial.printf("SIZE %ld\n", file ? long(file.size()) : -1L);
-  } else if (name == "put") {
+  } else if (name == "put" || name == "add") {
     int cut = rest.lastIndexOf(' ');
     String path = rest.substring(0, cut);
     if (cut < 0 || !safePath(path)) Serial.println("ERR usage: put <path> <size>");
-    else receiveFile(path, strtoul(rest.substring(cut + 1).c_str(), nullptr, 10));
+    else receiveFile(path, strtoul(rest.substring(cut + 1).c_str(), nullptr, 10), name == "add");
+  } else if (name == "crc" && safePath(rest)) {
+    checkFile(rest);
   } else if (name == "restart") {
     Serial.println("OK");
     delay(100);
@@ -645,7 +681,7 @@ void loop() {
   readKeyboard();
   if (M5.BtnA.wasPressed()) {
     platform.toggleMirror();
-    app->redraw();
+    app->applySettings();
   }
   readSerial();
   if (platform.stepSync() > 0 && !touched) app->showTab(0);

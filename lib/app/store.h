@@ -19,6 +19,11 @@ struct Settings {
   std::string timeZone = "GMT0BST,M3.5.0/1,M10.5.0";  // UK
   std::vector<std::string> niches;
   bool nichesChosen = false;
+  int accent = 0;  // which of the accent colours marks the selection
+  bool largeText = false;
+  bool idleFullFlag = true;  // the idle screen: a full-screen flag, or the flag beside a big clock
+  int idleFlagMinutes = 3;  // how often the idle screen changes flag; 0 never
+  bool smallScreen = true;  // the Cardputer's own screen shows score, battery and keys
 };
 
 struct Record {

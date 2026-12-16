@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import shutil
 import struct
 import subprocess
@@ -23,7 +24,7 @@ import time
 import zlib
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from app_repo import app_repo
 
@@ -33,6 +34,7 @@ ROOT = HERE.parent
 FORMAT_VERSION = 1
 # Flag image sizes: the box each is fitted into, keeping its proportions.
 SIZES = [("l", 104, 70), ("m", 64, 42), ("s", 31, 21), ("t", 15, 10)]
+BIG = (320, 240)  # the whole screen: the idle screen's full flag
 KEY = 0xF81F  # "transparent" in the image files (only shaped flags use it)
 NONE16 = 0xFFFF
 CLUSTER = 32 * 1024  # usual FAT32 cluster on a microSD card
@@ -41,6 +43,7 @@ FLAG_REC = struct.Struct("<3I4I8BHBB9Bx4H4H")
 REGION_REC = struct.Struct("<6IHHHBBxx")
 PACK_REC = struct.Struct("<10IHHHBBBx")
 HEADER = struct.Struct("<4sHHI")  # magic, format version, record size, record count
+BIG_REC = struct.Struct("<IIHH")  # where the packed picture is in big.bin, its length, width, height
 
 
 class Problems(list):
@@ -104,6 +107,48 @@ def pixels565(image: Image.Image, shaped: bool) -> bytes:
             if shaped and value == KEY:
                 value = 0xF81E  # a real magenta must not turn transparent
         out += value.to_bytes(2, "big")
+    return bytes(out)
+
+
+def pixels565_fast(image: Image.Image, shaped: bool) -> bytes:
+    """pixels565 for a large picture, done a channel at a time."""
+    if not shaped:
+        image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
+    r, g, b, a = image.split()
+    high = ImageChops.add(r.point(lambda v: v & 0xF8), g.point(lambda v: v >> 5))
+    # One step short of full blue on shaped flags, so no real colour can read as transparent.
+    low = ImageChops.add(g.point(lambda v: (v & 0x1C) << 3), b.point(lambda v: min(v >> 3, 30 if shaped else 31)))
+    if shaped:
+        clear = a.point(lambda v: 255 if v < 128 else 0)
+        high.paste(KEY >> 8, mask=clear)
+        low.paste(KEY & 0xFF, mask=clear)
+    return Image.merge("LA", (high, low)).tobytes()
+
+
+def pack_runs(data: bytes) -> bytes:
+    """Two-byte pixels, run-length packed. A byte below 128 means that many plus one of the
+    pixel that follows; from 128 up, that many less 127 pixels follow as they are."""
+    out, loose = bytearray(), bytearray()
+
+    def flush():
+        for at in range(0, len(loose), 256):
+            piece = loose[at : at + 256]
+            out.append(127 + len(piece) // 2)
+            out.extend(piece)
+        loose.clear()
+
+    for match in re.finditer(rb"(?s)(..)\1*", data):
+        length = (match.end() - match.start()) // 2
+        if length < 3:
+            loose.extend(match.group())
+            continue
+        flush()
+        while length:
+            step = min(length, 128)
+            out.append(step - 1)
+            out.extend(match.group(1))
+            length -= step
+    flush()
     return bytes(out)
 
 
@@ -273,6 +318,8 @@ def export(app: Path, out: Path) -> dict:
     flag_strings = Strings()
     flag_rows = []
     cursor = {code: 0 for code, _, _ in SIZES}
+    big_rows, big_data = [], bytearray()
+    big_start = HEADER.size + len(assets) * BIG_REC.size
     for i, asset in enumerate(assets):
         path = flags_dir / f"{asset}.png"
         try:
@@ -289,6 +336,11 @@ def export(app: Path, out: Path) -> dict:
             offsets.append(cursor[code])
             dims += [w, h]
             cursor[code] += len(data)
+
+        w, h = fit(image.width, image.height, *BIG)
+        packed = pack_runs(pixels565_fast(image.resize((w, h), Image.LANCZOS), shaped))
+        big_rows.append(BIG_REC.pack(big_start + len(big_data), len(packed), w, h))
+        big_data += packed
 
         entry = directory_by_asset.get(asset)
         name = entry["n"] if entry else region_names.get(asset) or asset.split("/")[-1]
@@ -313,6 +365,7 @@ def export(app: Path, out: Path) -> dict:
             print(f"  {i + 1}/{len(assets)} flags", flush=True)
     for handle in image_files.values():
         handle.close()
+    write("big.bin", table(b"FHBG", BIG_REC, big_rows, bytes(big_data)))
     write("flags.bin", table(b"FHFL", FLAG_REC, flag_rows))
     write("flags.str", bytes(flag_strings.data))
 

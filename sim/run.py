@@ -63,7 +63,8 @@ def main():
 
     shots = sorted(args.out.glob("*.ppm"), key=lambda p: p.stat().st_mtime_ns)
     for path in shots:
-        Image.open(path).resize((640, 480), Image.NEAREST).save(path.with_suffix(".png"))
+        image = Image.open(path)
+        image.resize((image.width * 2, image.height * 2), Image.NEAREST).save(path.with_suffix(".png"))
     if args.sheet and shots:
         rows = (len(shots) + 1) // 2
         sheet = Image.new("RGB", (2 * 640 + 30, rows * (480 + 24) + 6), "#777777")
@@ -71,7 +72,8 @@ def main():
         for i, path in enumerate(shots):
             x, y = 10 + (i % 2) * 650, 6 + (i // 2) * 504
             draw.text((x, y), path.stem, fill="white")
-            sheet.paste(Image.open(path).resize((640, 480), Image.NEAREST), (x, y + 16))
+            image = Image.open(path)
+            sheet.paste(image.resize((image.width * 2, image.height * 2), Image.NEAREST), (x, y + 16))
         sheet.save(args.sheet)
     for path in shots:
         path.unlink()

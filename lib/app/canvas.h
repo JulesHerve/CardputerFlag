@@ -37,6 +37,8 @@ class Canvas {
   /** Moves the strip. Drawing still uses the whole screen's coordinates. */
   void setBand(int top) { top_ = top, unclip(); }
   FallbackFn fallback;
+  /** Small and middle sized text is drawn a size or two up. */
+  bool largeText = false;
 
   void clip(int x, int y, int w, int h);
   void unclip() { clip(0, 0, kWidth, kHeight); }
@@ -75,6 +77,9 @@ class Canvas {
   void imagePart(const uint8_t* bytes, int sw, int sx, int sy, int x, int y, int w, int h, bool transparent);
 
  private:
+  const Font& sized(const Font& font) const;
+  int measure(const Font& font, const std::string& s) const;
+  int draw(const Font& font, const std::string& s, int x, int baseline, uint16_t color, Align align);
   std::vector<uint16_t> pixels_;
   int top_ = 0;
   int cx0_ = 0, cy0_ = 0, cx1_ = kWidth, cy1_ = kBand;

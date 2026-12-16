@@ -73,8 +73,17 @@ class Device:
                 return int(line.split()[1])
         sys.exit(f"The device stopped answering (asking the size of {path})")
 
-    def put(self, path: str, data: bytes):
-        self.send(f"put {path} {len(data)}")
+    def checksum(self, path: str):
+        """The length and CRC32 of a file on the card; length -1 if it isn't there."""
+        self.port.reset_input_buffer()
+        self.send(f"crc {path}")
+        _, length, crc = self.expect("CRC", timeout=600).split()[:3]
+        return int(length), int(crc, 16)
+
+    def put(self, path: str, data: bytes, start: int = 0):
+        """Writes a file, or with `start` the rest of one that has that much already."""
+        data = data[start:]
+        self.send(f"{'add' if start else 'put'} {path} {len(data)}")
         self.expect("GO")
         for at in range(0, len(data), 4096):
             self.port.write(data[at:at + 4096])
@@ -92,6 +101,28 @@ class Device:
             sys.exit(f"{path} was damaged on the way: run again")
 
 
+def send_file(device: Device, name: str, data: bytes):
+    """Puts one file, carrying on from where it stopped if the link stalls."""
+    big = len(data) > 1 << 20
+    for attempt in range(30):
+        start = 0
+        if big:
+            have, crc = device.checksum(name)
+            if have == len(data) and crc == zlib.crc32(data):
+                return
+            if 0 < have < len(data) and crc == zlib.crc32(data[:have]):
+                start = have
+                print(f"\n{name}: carrying on from {have / 1e6:.1f} MB", flush=True)
+        try:
+            device.put(name, data, start)
+            return
+        except SystemExit as error:
+            print(f"\n{error} (try {attempt + 1})", flush=True)
+            time.sleep(7)  # the device gives up on the piece it was waiting for after 5 s
+            device.port.reset_input_buffer()
+    sys.exit(f"Couldn't copy {name}")
+
+
 def copy_card(device: Device, everything: bool):
     folder = ROOT / "sd" / "fh"
     if not (folder / "manifest.txt").is_file():
@@ -104,7 +135,7 @@ def copy_card(device: Device, everything: bool):
         name = path.relative_to(folder).as_posix()
         data = path.read_bytes()
         if everything or name == "manifest.txt" or device.size(name) != len(data):
-            device.put(name, data)
+            send_file(device, name, data)
         done += len(data)
         rate = done / max(time.time() - started, 0.1)
         print(f"\r{done / 1e6:6.1f} of {total / 1e6:.1f} MB  {rate / 1e3:5.0f} KB/s  {name:<20}", end="", flush=True)

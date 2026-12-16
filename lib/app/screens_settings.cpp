@@ -59,12 +59,17 @@ class SettingsScreen : public ListScreen {
       if (s.timeZone == z.posix) zone = z.name;
     std::string network = app.platform.wifiNetwork();
     LocalTime t = app.localNow();
-    std::pair<std::string, std::string> rows[] = {
+    std::pair<std::string, std::string> rows[kRows] = {
         {"Appearance", s.dark ? "Dark" : "Light"},
+        {"Accent colour", kAccents[accentIndex(s.accent)].name},
+        {"Text size", s.largeText ? "Large" : "Normal"},
         {"Sound", s.sound ? "On" : "Off"},
         {"Key hints", s.keyHints ? "On" : "Off"},
         {"Brightness", std::to_string((s.brightness * 100 + 127) / 255) + "%"},
+        {"Small screen", s.smallScreen ? "Score, keys" : "Off"},
         {"Idle screen", s.idleMinutes ? "after " + std::to_string(s.idleMinutes) + " min" : "Off"},
+        {"Idle style", s.idleFullFlag ? "Full flag" : "Big clock"},
+        {"New idle flag", s.idleFlagMinutes ? "every " + std::to_string(s.idleFlagMinutes) + " min" : "Never"},
         {"Wi-Fi clock", network.empty() ? "" : network},
         {"Set clock", app.platform.clockSet() ? shortDate(t) + " " + clockText(t) : "not set"},
         {"Time zone", zone},
@@ -86,7 +91,11 @@ class SettingsScreen : public ListScreen {
   std::vector<Hint> hints() override { return {{"; .", "choose"}, {"ok", "change"}, {", /", "adjust"}, {"`", "back"}}; }
 
  private:
-  static constexpr int kRows = 9;
+  enum Row {
+    kAppearance, kAccent, kText, kSound, kKeys, kBrightness, kSmall, kIdle, kIdleStyle, kIdleFlag, kWifi, kClock,
+    kZone, kData, kRows
+  };
+  static int accentIndex(int accent) { return accent >= 0 && accent < kAccentCount ? accent : 0; }
 };
 
 // ---- The clock ----
@@ -248,38 +257,57 @@ void SettingsScreen::key(const KeyEvent& e) {
   int by = e.key == Key::Left ? -1 : (e.key == Key::Right || e.key == Key::Ok) ? 1 : 0;
   if (!by) return;
   Settings& s = app.store.settings;
+  // Moves through a setting's choices from the one nearest the current value.
+  auto step = [by](const int* values, int count, int current, bool around) {
+    int at = 0;
+    while (at < count - 1 && values[at] < current) at++;
+    return values[around ? (at + by + count) % count : std::max(0, std::min(count - 1, at + by))];
+  };
   switch (selected_) {
-    case 0:
+    case kAppearance:
       s.dark = !s.dark;
       break;
-    case 1:
+    case kAccent:
+      s.accent = (accentIndex(s.accent) + by + kAccentCount) % kAccentCount;
+      break;
+    case kText:
+      s.largeText = !s.largeText;
+      break;
+    case kSound:
       s.sound = !s.sound;
       if (s.sound) app.platform.beep(Beep::Key);
       break;
-    case 2:
+    case kKeys:
       s.keyHints = !s.keyHints;
       break;
-    case 3: {
+    case kBrightness: {
       static const int levels[] = {40, 90, 140, 200, 255};
-      int at = 0;
-      while (at < 4 && levels[at] < s.brightness) at++;
-      s.brightness = levels[std::max(0, std::min(4, at + by))];
+      s.brightness = step(levels, 5, s.brightness, false);
       break;
     }
-    case 4: {
+    case kSmall:
+      s.smallScreen = !s.smallScreen;
+      break;
+    case kIdle: {
       static const int minutes[] = {0, 1, 2, 5, 10};
-      int at = 0;
-      while (at < 4 && minutes[at] < s.idleMinutes) at++;
-      s.idleMinutes = minutes[(at + by + 5) % 5];
+      s.idleMinutes = step(minutes, 5, s.idleMinutes, true);
       break;
     }
-    case 5:
+    case kIdleStyle:
+      s.idleFullFlag = !s.idleFullFlag;
+      break;
+    case kIdleFlag: {
+      static const int minutes[] = {0, 1, 3, 5, 10};
+      s.idleFlagMinutes = step(minutes, 5, s.idleFlagMinutes, true);
+      break;
+    }
+    case kWifi:
       if (e.key == Key::Ok) app.open<WifiScreen>();
       return;
-    case 6:
+    case kClock:
       if (e.key == Key::Ok) app.open<ClockScreen>();
       return;
-    case 7: {
+    case kZone: {
       int at = 0;
       for (int i = 0; i < kZoneCount; i++)
         if (s.timeZone == kZones[i].posix) at = i;
@@ -297,14 +325,15 @@ void SettingsScreen::key(const KeyEvent& e) {
 
 /** The flag's main colour, exactly as the flag has it: the commonest strong colour in its
  *  picture. A flag with no strong colour gets its commonest one. */
-uint16_t vividMainColour(App& app, int flag, bool& darkInk) {
+uint16_t mainColour(App& app, int flag, bool& darkInk) {
   struct Bin {
     uint32_t n = 0, r = 0, g = 0, b = 0;
   };
   std::vector<Bin> bins(512);
   const FlagInfo info = app.flag(flag);
-  const std::vector<uint8_t>& bytes = app.pixels(flag, kTiny);
-  const size_t count = std::min(bytes.size() / 2, size_t(info.w[kTiny]) * info.h[kTiny]);
+  // The largest thumbnail: the tiny one blurs thin stripes into shades the flag hasn't got.
+  const std::vector<uint8_t>& bytes = app.pixels(flag, kLarge);
+  const size_t count = std::min(bytes.size() / 2, size_t(info.w[kLarge]) * info.h[kLarge]);
   for (size_t i = 0; i < count; i++) {
     const uint16_t c = uint16_t((bytes[i * 2] << 8) | bytes[i * 2 + 1]);
     if (info.shaped && c == 0xF81F) continue;
@@ -350,19 +379,64 @@ uint16_t vividMainColour(App& app, int flag, bool& darkInk) {
 
 class IdleScreen : public Screen {
  public:
-  explicit IdleScreen(App& app) : Screen(app) {
-    const uint32_t pick = app.platform.ticks() ^ uint32_t(app.platform.now() / 1000);
-    const auto& favourites = app.store.favourites;
-    favourite_ = !favourites.empty();
-    if (favourite_) flag_ = favourites[pick % favourites.size()].flag;
-    else if (app.sd.flagCount()) flag_ = int(pick % uint32_t(app.sd.flagCount()));
-    bool dark = false;
-    if (flag_ >= 0) background_ = vividMainColour(app, flag_, dark);
-    ink_ = dark ? rgb(0x000000) : rgb(0xFFFFFF);
+  explicit IdleScreen(App& app) : Screen(app) { change(); }
+
+  void tick() override {
+    const uint32_t every = uint32_t(app.store.settings.idleFlagMinutes) * 60000u;
+    if (every && app.platform.ticks() - changedAt_ >= every) {
+      change();
+      app.redraw();
+    }
   }
 
   void draw(Canvas& c) override {
-    c.clear(background_);
+    const bool full = app.store.settings.idleFullFlag;
+    const bool shaped = flag_ >= 0 && app.flag(flag_).shaped;
+    // A shaped flag in its own colour would vanish into it: it goes on black.
+    c.clear(full && shaped ? kSable : background_);
+    if (full) drawFull(c);
+    else drawBeside(c);
+  }
+
+  void key(const KeyEvent&) override {}
+
+ private:
+  /** Another flag: from the favourites if there are two or more, else from all of them. */
+  void change() {
+    changedAt_ = app.platform.ticks();
+    const uint32_t pick = (app.platform.ticks() ^ uint32_t(app.platform.now() / 1000)) * 2654435761u >> 8;
+    const auto& favourites = app.store.favourites;
+    const int count = favourites.size() >= 2 ? int(favourites.size()) : app.sd.flagCount();
+    if (count > 0) {
+      at_ = at_ < 0 || count < 2 ? int(pick % uint32_t(count)) : (at_ + 1 + int(pick % uint32_t(count - 1))) % count;
+      flag_ = favourites.size() >= 2 ? favourites[at_].flag : at_;
+    }
+    favourite_ = flag_ >= 0 && app.store.isFavouriteFlag(flag_);
+    bool dark = false;
+    if (flag_ >= 0) background_ = mainColour(app, flag_, dark);
+    ink_ = dark ? rgb(0x000000) : rgb(0xFFFFFF);
+  }
+
+  /** The flag over the whole screen, its name and a small clock in the corners. */
+  void drawFull(Canvas& c) {
+    if (flag_ < 0) return;
+    if (!app.drawBigFlag(flag_)) app.drawFlag(flag_, 0, 0, kWidth, kHeight);
+    int room = kWidth - 12;
+    if (app.platform.clockSet()) {
+      const std::string time = clockText(app.localNow());
+      const int w = c.width(F26, time) + 18;
+      c.round(kWidth - w - 4, kHeight - 36, w, 32, 8, kSable);
+      c.text(F26, time, kWidth - 4 - w / 2, kHeight - 11, kPaper, Align::Center);
+      room -= w + 4;
+    }
+    const std::string& name = app.flag(flag_).name;
+    const int w = std::min(c.width(F15B, name), room - 16);
+    c.round(4, kHeight - 30, w + 16, 26, 8, kSable);
+    c.textFit(F15B, name, 12, kHeight - 12, kPaper, w);
+  }
+
+  /** The flag beside a big clock. */
+  void drawBeside(Canvas& c) {
     if (flag_ >= 0) {
       app.drawFlag(flag_, 8, 36, 150, 136, 3, rgb(0xFFFFFF));
       const std::string& name = app.flag(flag_).name;
@@ -379,12 +453,10 @@ class IdleScreen : public Screen {
     c.text(F15, "Press any key", x, 181, ink_, Align::Center);
   }
 
-  void key(const KeyEvent&) override {}
-
- private:
-  int flag_ = -1;
+  int flag_ = -1, at_ = -1;
   bool favourite_ = false;
   uint16_t background_ = kSable, ink_ = kPaper;
+  uint32_t changedAt_ = 0;
 };
 
 class MessageScreen : public Screen {

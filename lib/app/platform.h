@@ -44,6 +44,9 @@ struct Platform {
   /** Rows [top, top + count) of the 320 x 240 picture, RGB565. A picture comes as a few of
    *  these, top first, and the next one reuses the memory. */
   virtual void present(const uint16_t* rows, int top, int count) = 0;
+  /** Rows of the Cardputer's own 240 x 135 screen: the left part of rows 320 wide. */
+  virtual void presentSmall(const uint16_t* rows, int top, int count) = 0;
+  virtual void smallPower(bool on) = 0;
   virtual void beep(Beep kind) = 0;
   virtual void brightness(int level) = 0;  // 0-255
   virtual int battery() = 0;  // percent, or -1 if unknown

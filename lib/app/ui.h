@@ -12,6 +12,12 @@ namespace fh {
 int keyBarTop(App& app, const std::vector<Hint>& hints, bool small = false);
 void drawKeyBar(App& app, const std::vector<Hint>& hints, bool small = false);
 
+constexpr int kSmallWidth = 240, kSmallHeight = 135;
+/** The Cardputer's own screen: what's going on, the battery and the keys that work. */
+void drawSmallScreen(App& app, const Status& status, const std::vector<Hint>& hints, int battery);
+/** A bar filled to `share` of its width. */
+void drawProgress(App& app, int x, int y, int w, int h, float share, uint16_t on, uint16_t off);
+
 /** The pills along the top of a tab: the two tabs and how to search. */
 void drawTabs(App& app, int active);
 /** A screen's title, top left, with an optional note at the right. */

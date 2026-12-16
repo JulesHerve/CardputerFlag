@@ -19,6 +19,7 @@ void openPack(App& app, int pack);
 void openFlag(App& app, int pack, int region);
 /** A flag's page from its image alone (search, favourites). */
 void openFlagByImage(App& app, int flag);
+void openMap(App& app, int pack, int region, const std::string& name);
 void openSettings(App& app);
 void openQuizSetup(App& app, int pack);
 void openStudy(App& app, int pack);

@@ -57,6 +57,11 @@ void Store::load() {
     else if (key == "brightness") settings.brightness = int(integer(value));
     else if (key == "idle") settings.idleMinutes = int(integer(value));
     else if (key == "tz") settings.timeZone = value;
+    else if (key == "accent") settings.accent = int(integer(value));
+    else if (key == "large") settings.largeText = value == "1";
+    else if (key == "idlefull") settings.idleFullFlag = value == "1";
+    else if (key == "idleflag") settings.idleFlagMinutes = int(integer(value));
+    else if (key == "small") settings.smallScreen = value == "1";
     else if (key == "niches") settings.niches = splitText(value, ','), settings.nichesChosen = true;
   }
   favourites.clear();
@@ -89,7 +94,11 @@ void Store::saveSettings() {
   std::string out = line({"dark", settings.dark ? "1" : "0"}) + line({"sound", settings.sound ? "1" : "0"}) +
                     line({"guide", settings.keyHints ? "1" : "0"}) +
                     line({"brightness", num(int64_t(settings.brightness))}) +
-                    line({"idle", num(int64_t(settings.idleMinutes))}) + line({"tz", settings.timeZone});
+                    line({"idle", num(int64_t(settings.idleMinutes))}) + line({"tz", settings.timeZone}) +
+                    line({"accent", num(int64_t(settings.accent))}) + line({"large", settings.largeText ? "1" : "0"}) +
+                    line({"idlefull", settings.idleFullFlag ? "1" : "0"}) +
+                    line({"idleflag", num(int64_t(settings.idleFlagMinutes))}) +
+                    line({"small", settings.smallScreen ? "1" : "0"});
   if (settings.nichesChosen) {
     std::string joined;
     for (const auto& n : settings.niches) joined += (joined.empty() ? "" : ",") + n;

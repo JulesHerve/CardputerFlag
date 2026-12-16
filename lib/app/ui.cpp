@@ -74,6 +74,69 @@ void drawKeyBar(App& app, const std::vector<Hint>& hints, bool small) {
   }
 }
 
+void drawProgress(App& app, int x, int y, int w, int h, float share, uint16_t on, uint16_t off) {
+  app.canvas.fill(x, y, w, h, off);
+  if (share > 0) app.canvas.fill(x, y, std::min(w, std::max(3, int(w * share))), h, on);
+}
+
+void drawSmallScreen(App& app, const Status& status, const std::vector<Hint>& hints, int battery) {
+  Canvas& c = app.canvas;
+  c.fill(0, 0, kSmallWidth, kSmallHeight, app.colors.background);
+  int room = kSmallWidth - 8;
+  if (battery >= 0) {
+    const std::string level = std::to_string(battery) + "%";
+    const int w = c.text(F15B, level, kSmallWidth - 4, 15, app.colors.text, Align::Right);
+    const int x = kSmallWidth - 4 - w - 27;
+    c.card(x, 4, 22, 12, 2, app.colors.background, app.colors.text);
+    c.fill(x + 22, 7, 2, 6, app.colors.text);
+    c.fill(x + 2, 6, std::max(1, 18 * std::min(100, battery) / 100), 8, battery <= 15 ? app.colors.danger : app.colors.text);
+    room = x - 10;
+  }
+  c.textFit(F15B, status.title.empty() ? "Flag Hunter" : status.title, 4, 15, app.colors.text2, room);
+  c.fill(0, 20, kSmallWidth, 1, app.colors.separator);
+
+  // The keys, in as many lines as they need, at the bottom.
+  std::vector<std::vector<const Hint*>> lines;
+  auto widthOf = [&](const Hint& h) {
+    return std::max(18, c.width(F14B, h.key) + 8) + 4 + c.width(F14B, h.label);
+  };
+  int used = 0;
+  for (const auto& h : hints) {
+    const int w = widthOf(h);
+    if (lines.empty() || used + 8 + w > kSmallWidth - 4) lines.push_back({}), used = 0;
+    lines.back().push_back(&h);
+    used += w + 8;
+  }
+  const int keysTop = kSmallHeight - int(lines.size()) * 21;
+  for (size_t n = 0; n < lines.size(); n++) {
+    const int y = keysTop + int(n) * 21;
+    int x = 4;
+    for (const Hint* h : lines[n]) {
+      const int cap = std::max(18, c.width(F14B, h->key) + 8);
+      c.card(x, y, cap, 18, 4, app.colors.card, app.colors.keyBorder);
+      if (std::string(h->key) == "`") drawBacktick(app, x + cap / 2 - 3, y + 6, app.colors.text);
+      else c.text(F14B, h->key, x + cap / 2, y + 14, app.colors.text, Align::Center);
+      c.text(F14B, h->label, x + cap + 4, y + 14, app.colors.text);
+      x += widthOf(*h) + 8;
+    }
+  }
+
+  // The middle: what's going on.
+  int y = 22;
+  if (!status.big.empty()) {
+    const Font& font = c.width(F31, status.big) <= kSmallWidth - 8 ? F31 : F19B;
+    if (keysTop - y >= 30) c.textFit(font, status.big, kSmallWidth / 2, y + 27, app.colors.text, kSmallWidth - 8, Align::Center);
+    y += 33;
+  }
+  if (!status.line.empty() && keysTop - y >= 14) {
+    c.textFit(F15B, status.line, kSmallWidth / 2, y + 13, app.colors.text, kSmallWidth - 8, Align::Center);
+    y += 19;
+  }
+  if (status.timeLeft >= 0 && keysTop - y >= 8)
+    drawProgress(app, 4, keysTop - 12, kSmallWidth - 8, 9, status.timeLeft,
+                 status.timeLeft <= 1.0f / 6 ? app.colors.danger : app.colors.tint, app.colors.card);
+}
+
 void drawTabs(App& app, int active) {
   Canvas& c = app.canvas;
   auto pill = [&](int x, int w, const char* label, bool on) {

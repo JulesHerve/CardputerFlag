@@ -19,7 +19,13 @@ struct Palette {
       onInk, flagEdge;
 };
 extern const uint16_t kOr, kOrDeep, kSable, kPaper, kWhite, kGrey300, kGrey500, kGrey700;
-Palette paletteFor(bool dark);
+struct Accent {
+  const char* name;
+  uint32_t color;  // 0: the classic black (light) or yellow (dark)
+};
+constexpr int kAccentCount = 7;
+extern const Accent kAccents[kAccentCount];
+Palette paletteFor(bool dark, int accent = 0);
 
 class App;
 
@@ -28,6 +34,12 @@ enum class TextMode { None, Name, Raw };
 struct Hint {
   const char* key;
   const char* label;
+};
+
+/** What a screen puts on the Cardputer's own screen, above its keys. Never an answer. */
+struct Status {
+  std::string title, big, line;
+  float timeLeft = -1;  // of a timed round, 1 down to 0
 };
 
 class Screen {
@@ -43,6 +55,7 @@ class Screen {
   virtual int tab() const { return -1; }
   /** The keys that work here, listed in the bar along the bottom. None: no bar. */
   virtual std::vector<Hint> hints() { return {}; }
+  virtual Status status() { return {}; }
   /** A shallower key bar, to leave more room. */
   virtual bool smallKeys() const { return false; }
   /** Shown again after a screen above it closed. */
@@ -118,6 +131,10 @@ class App {
   /** A flag's stored picture at one of its sizes. */
   const std::vector<uint8_t>& pixels(int flag, ImageSize size);
 
+  /** Draws a flag as large as the screen, from the card's large pictures. False if the card
+   *  has none. */
+  bool drawBigFlag(int flag);
+
   void beep(Beep kind);
 
   /** Saves the screen as "<title>.bmp" in /fh/share on the card. `flag` tells flags of the
@@ -135,6 +152,8 @@ class App {
   /** The key bar's list and height for the screen shown, before drawing its strips. */
   void layOut();
   void drawStrip(int top, bool messages);
+  /** Redraws the small screen if anything on it has changed. */
+  void renderSmall();
 
   std::vector<std::unique_ptr<Screen>> stack_;
   // Screen changes wait until the key that asked for them has been handled.
@@ -153,6 +172,9 @@ class App {
   int lastMinute_ = -1;
   int bottom_ = kHeight;
   bool smallKeys_ = false;
+  std::string smallShown_;  // what the small screen holds, to redraw it only when that changes
+  uint32_t smallCheckedAt_ = 0, batteryAt_ = 0;
+  int battery_ = -1;
   std::vector<Hint> hints_;
 };
 

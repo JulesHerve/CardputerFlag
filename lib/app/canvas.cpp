@@ -103,7 +103,21 @@ static const Glyph* findGlyph(const Font& font, uint32_t cp) {
   return g != end && g->cp == cp ? g : nullptr;
 }
 
-int Canvas::width(const Font& font, const std::string& s) const {
+const Font& Canvas::sized(const Font& font) const {
+  if (!largeText) return font;
+  if (&font == &F13 || &font == &F14) return F15B;
+  if (&font == &F14B || &font == &F15 || &font == &F15B) return F17B;
+  if (&font == &F17B) return F19B;
+  return font;
+}
+
+int Canvas::width(const Font& font, const std::string& s) const { return measure(sized(font), s); }
+
+int Canvas::text(const Font& font, const std::string& s, int x, int baseline, uint16_t color, Align align) {
+  return draw(sized(font), s, x, baseline, color, align);
+}
+
+int Canvas::measure(const Font& font, const std::string& s) const {
   int quarters = 0;
   for (char32_t cp : utf8Decode(s)) {
     if (const Glyph* g = findGlyph(font, cp)) quarters += g->advance;
@@ -112,8 +126,8 @@ int Canvas::width(const Font& font, const std::string& s) const {
   return (quarters + 2) / 4;
 }
 
-int Canvas::text(const Font& font, const std::string& s, int x, int baseline, uint16_t color, Align align) {
-  int total = width(font, s);
+int Canvas::draw(const Font& font, const std::string& s, int x, int baseline, uint16_t color, Align align) {
+  int total = measure(font, s);
   if (align == Align::Center) x -= total / 2;
   else if (align == Align::Right) x -= total;
   int pen = x * 4;

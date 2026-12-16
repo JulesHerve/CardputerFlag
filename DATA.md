@@ -24,6 +24,7 @@ means "none". The exact record layouts are the `struct` definitions in `export.p
 |---|---|---|
 | `flags.bin`, `flags.str` | One record per image: name, ratio, packs it's in, image offsets and sizes, colour field, tinctures, depth, rank, home place, 4 lookalikes. The first `directory` records (see manifest) are the collectable flags, in the app's directory order | by record, on demand |
 | `img_l.bin`, `img_m.bin`, `img_s.bin`, `img_t.bin` | Images fitted into 104×70, 64×42, 31×21 and 15×10. Big-endian RGB565, row by row; `0xF81F` is transparent (shaped flags only) | one image at a time |
+| `big.bin` | Each image again, fitted into 320×240 for the idle screen: a record per image (offset, length, width, height), then the pixels run-length packed (see `pack_runs` in `export.py`) | one picture, a piece at a time |
 | `packs.bin`, `packs.str` | The 120 packs: titles, notes, place wording, level, purchase tier | whole |
 | `p/<pack number>.bin` | One pack's places, its Name and Nicheness orders, and its strings (largest about 21 KB) | while the pack is open |
 | `cats.tsv` | Learn categories: id, title, 3 flags, packs in screen order | whole |

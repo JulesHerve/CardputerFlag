@@ -1,6 +1,7 @@
 // Learn: categories, search, a pack and a flag's page.
 #include <algorithm>
 
+#include "map.h"
 #include "matcher.h"
 #include "screens.h"
 
@@ -85,8 +86,8 @@ class LearnScreen : public ListScreen {
       c.textFit(font, title, 76, y + (high + font.cap + 1) / 2, text, right - 82);
       c.text(F15, packs, right, y + (high + F15.cap + 1) / 2, on ? app.colors.onTint : app.colors.text2);
       drawChevron(app, 303, y + high / 2 - 4, on ? app.colors.onTint : app.colors.text2);
-      if (learned_[i] > 0)
-        c.fill(76, y + high - 3, std::max(3, int(200 * learned_[i])), 2, on ? app.colors.onTint : app.colors.tint);
+      drawProgress(app, 76, y + high - 5, 200, 4, learned_[i], on ? app.colors.onTint : app.colors.tint,
+                   on ? kGrey500 : app.colors.card);
     }
   }
 
@@ -131,12 +132,15 @@ class CategoryScreen : public ListScreen {
       else c.round(14, y + 16, 34, 20, 3, app.colors.specimen);
       const std::string title = listTitle(pack.title);
       const Font& font = c.width(F17B, title) <= 214 ? F17B : F15B;
-      c.textFit(font, title, 56, y + 27, text, 214);
+      c.textFit(font, title, 56, y + 22, text, 214);
       // Nicheness: the pack's level on the five-dash meter.
-      drawLadder(app, 56, y + 37, levelForScore(std::max(0.0, pack.niche)), 12, text,
+      drawLadder(app, 56, y + 29, levelForScore(std::max(0.0, pack.niche)), 12, text,
                  on ? kGrey500 : app.colors.card);
-      const float share = pack.count ? float(app.store.familiar(pack.id)) / pack.count : 0;
-      if (share > 0) c.fill(56, y + 45, std::max(3, int(200 * share)), 2, on ? app.colors.onTint : app.colors.tint);
+      const int familiar = app.store.familiar(pack.id);
+      const float share = pack.count ? float(familiar) / pack.count : 0;
+      drawProgress(app, 56, y + 39, 190, 7, share, on ? app.colors.onTint : app.colors.tint,
+                   on ? kGrey500 : app.colors.card);
+      c.text(F14B, std::to_string(int(jsRound(100 * share))) + "%", 253, y + 47, text);
       if (isUnlocked(pack)) c.text(F15B, std::to_string(pack.count), 308, y + 32, soft, Align::Right);
       else drawLock(app, 298, y + 20, soft);
     }
@@ -265,6 +269,12 @@ class PackScreen : public Screen {
 
   bool smallKeys() const override { return true; }
 
+  Status status() override {
+    const int familiar = app.store.familiar(info_.id);
+    return {info_.title, std::to_string(info_.count ? int(jsRound(100.0 * familiar / info_.count)) : 0) + "% learned",
+            std::to_string(familiar) + " of " + std::to_string(info_.count), -1};
+  }
+
   void draw(Canvas& c) override {
     c.clear(app.colors.background);
     const int tag = drawLevelTag(app, levelForScore(std::max(0.0, info_.niche)), 315, 1);
@@ -278,6 +288,13 @@ class PackScreen : public Screen {
     // The four counts on one line, each chip as wide as its words need.
     std::string labels[4];
     int spare = 312 - 3 * 3;
+    // Larger text doesn't go into these four unless it leaves room between them.
+    const bool large = c.largeText;
+    if (large) {
+      int need = 4 * 10;
+      for (int i = 0; i < 4; i++) need += c.width(F13, std::to_string(counts[i]) + " " + masteryTitle(Mastery(i)));
+      if (need > spare) c.largeText = false;
+    }
     for (int i = 0; i < 4; i++) {
       labels[i] = std::to_string(counts[i]) + " " + masteryTitle(Mastery(i));
       spare -= c.width(F13, labels[i]);
@@ -290,6 +307,9 @@ class PackScreen : public Screen {
       c.text(F13, labels[i], x + w / 2, 37, mastered ? app.colors.onTint : app.colors.text, Align::Center);
       x += w + 3;
     }
+    c.largeText = large;
+    const int asked = counts[0] + counts[1] + counts[2] + counts[3];
+    drawProgress(app, 4, 43, 312, 2, asked ? float(counts[2] + counts[3]) / asked : 0, app.colors.tint, app.colors.card);
 
     // Names under the flags, four across and as many rows as fit above the keys.
     const int count = int(data_.byName.size()), rows = std::max(1, (app.bottom() - kGridTop) / kRowHigh);
@@ -354,7 +374,7 @@ class PackScreen : public Screen {
   }
 
  private:
-  static constexpr int kAcross = 4, kGridTop = 44, kRowHigh = 58;
+  static constexpr int kAcross = 4, kGridTop = 46, kRowHigh = 57;
 
   Mastery mastery(const ListPlace& region) const {
     auto found = records_.find(region.id);
@@ -372,7 +392,7 @@ class PackScreen : public Screen {
 
 class FlagScreen : public Screen {
  public:
-  FlagScreen(App& app, int pack, int regionIndex) : Screen(app), pack_(pack) {
+  FlagScreen(App& app, int pack, int regionIndex) : Screen(app), pack_(pack), regionIndex_(regionIndex) {
     app.sd.region(pack, regionIndex, region_);
     info_ = app.flag(region_.flag);
     resume();
@@ -397,8 +417,11 @@ class FlagScreen : public Screen {
   }
 
   std::vector<Hint> hints() override {
+    if (app.sd.pack(pack_).hasMap) return {{"F", "fav"}, {"S", "save"}, {"M", "map"}, {"; .", "more"}, {"`", "back"}};
     return {{"F", "favourite"}, {"S", "save"}, {"; .", "more"}, {"`", "back"}};
   }
+
+  Status status() override { return {region_.name, "", app.sd.pack(pack_).title, -1}; }
 
   void key(const KeyEvent& e) override {
     if (e.key == Key::Back) {
@@ -412,6 +435,8 @@ class FlagScreen : public Screen {
       app.store.toggleFavourite(pack_, region_);
     } else if (e.key == Key::Char && e.ch == 's') {
       app.savePicture(region_.name, region_.flag);
+    } else if (e.key == Key::Char && e.ch == 'm' && app.sd.pack(pack_).hasMap) {
+      openMap(app, pack_, regionIndex_, region_.name);
     }
   }
 
@@ -526,17 +551,79 @@ class FlagScreen : public Screen {
     for (int row = 0; row < perPage && at + row < int(lines.size()); row++) {
       const auto& line = lines[at + row];
       c.textFit(line.second ? F14B : F15B, line.first, kColumn, y + 19 + row * 19,
-                line.second ? app.colors.text2 : app.colors.text, kRoom - 4);
+                line.second ? app.colors.text3 : app.colors.text, kRoom - 4);
     }
     drawScrollMarks(app, page_ - 1, 1, pages_, 70, app.bottom() - 6);
   }
 
-  int pack_;
+  int pack_, regionIndex_;
   Region region_;
   FlagInfo info_;
   Record record_;
   bool seen_ = false;
   int page_ = 0, pages_ = 1;
+};
+
+// ---- Where a place is ----
+
+class MapScreen : public Screen {
+ public:
+  MapScreen(App& app, int pack, int region, std::string name)
+      : Screen(app), region_(region), name_(std::move(name)), map_(app, 0, 0, kWidth, kHeight) {
+    app.dropPictures();  // the map's picture needs the room
+    app.show();
+    loaded_ = map_.load(pack) && map_.ready();
+    if (loaded_) {
+      map_.setView(0, app.bottom() < kHeight ? app.bottom() : kHeight);
+      map_.focus(region_);
+    }
+  }
+
+  void draw(Canvas& c) override {
+    c.clear(app.colors.background);
+    if (!loaded_) {
+      c.text(F19B, "No map for this place", kWidth / 2, 110, app.colors.text, Align::Center);
+      return;
+    }
+    map_.setView(0, app.bottom());
+    // The place in a strong colour, every other in the colour of land.
+    const bool classic = app.store.settings.accent == 0;
+    const uint16_t land = app.store.settings.dark ? rgb(0x4A5560) : rgb(0xFFFFFF);
+    std::vector<uint16_t> fill(size_t(map_.places()), land);
+    if (region_ < int(fill.size())) fill[region_] = classic ? rgb(0xF00018) : app.colors.tint;
+    map_.draw(fill);
+    const int w = std::min(c.width(F17B, name_), kWidth - 28);
+    c.round(4, 4, w + 16, 27, 8, kSable);
+    c.textFit(F17B, name_, 12, 23, kPaper, w);
+  }
+
+  std::vector<Hint> hints() override {
+    return {{"; . , /", "move"}, {"- =", "zoom"}, {"ok", whole_ ? "close up" : "wider"}, {"`", "back"}};
+  }
+
+  Status status() override { return {name_, "Map", "", -1}; }
+
+  void key(const KeyEvent& e) override {
+    if (e.key == Key::Back) app.pop();
+    if (!loaded_) return;
+    if (e.key == Key::Up) map_.pan(0, -1);
+    else if (e.key == Key::Down) map_.pan(0, 1);
+    else if (e.key == Key::Left) map_.pan(-1, 0);
+    else if (e.key == Key::Right) map_.pan(1, 0);
+    else if (e.key == Key::Char && (e.ch == '=' || e.ch == '+')) map_.zoom(1.6f);
+    else if (e.key == Key::Char && (e.ch == '-' || e.ch == '_')) map_.zoom(1 / 1.6f);
+    else if (e.key == Key::Ok) {
+      whole_ = !whole_;
+      if (whole_) map_.reset();
+      else map_.focus(region_);
+    }
+  }
+
+ private:
+  int region_;
+  std::string name_;
+  PackMap map_;
+  bool loaded_ = false, whole_ = false;
 };
 
 class ConfirmScreen : public Screen {
@@ -574,6 +661,7 @@ class ConfirmScreen : public Screen {
 std::unique_ptr<Screen> makeLearnTab(App& app) { return std::unique_ptr<Screen>(new LearnScreen(app)); }
 void openPack(App& app, int pack) { app.open<PackScreen>(pack); }
 void openFlag(App& app, int pack, int region) { app.open<FlagScreen>(pack, region); }
+void openMap(App& app, int pack, int region, const std::string& name) { app.open<MapScreen>(pack, region, name); }
 
 void openFlagByImage(App& app, int flag) {
   const FlagInfo info = app.flag(flag);

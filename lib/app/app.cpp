@@ -1,6 +1,7 @@
 #include "app.h"
 #include "screens.h"  // openSettings
 
+#include <cstring>
 #include <new>
 
 #include <algorithm>
@@ -24,7 +25,11 @@ void releaseMemory() {
 const uint16_t kOr = rgb(0xFFD200), kOrDeep = rgb(0xD9AC00), kSable = rgb(0x000000), kPaper = rgb(0xFFFFFF),
                kWhite = rgb(0xFFFFFF), kGrey300 = rgb(0xC4C4C4), kGrey500 = rgb(0x7A7A7A), kGrey700 = rgb(0x3A3A3A);
 
-Palette paletteFor(bool dark) {
+const Accent kAccents[kAccentCount] = {{"Classic", 0},        {"Red", 0xD00018},    {"Orange", 0xFF8A00},
+                                       {"Green", 0x007A33},   {"Blue", 0x0057D8},   {"Purple", 0x7A28C8},
+                                       {"Pink", 0xD8006C}};
+
+Palette paletteFor(bool dark, int accent) {
   // Kept far apart on purpose: pure black and white, and a selection that can't be missed.
   Palette p;
   p.background = dark ? rgb(0x000000) : rgb(0xFFFFFF);
@@ -42,6 +47,11 @@ Palette paletteFor(bool dark) {
   p.ink = dark ? rgb(0xFFFFFF) : rgb(0x000000);
   p.onInk = dark ? rgb(0x000000) : rgb(0xFFFFFF);
   p.flagEdge = dark ? rgb(0x9A9A9A) : rgb(0x1C1C1C);
+  if (accent > 0 && accent < kAccentCount) {
+    p.tint = rgb(kAccents[accent].color);
+    // Orange is light enough to need black on it; the others take white.
+    p.onTint = accent == 2 ? rgb(0x000000) : rgb(0xFFFFFF);
+  }
   return p;
 }
 
@@ -54,9 +64,12 @@ App::App(Platform& p)
       colors(paletteFor(false)) {}
 
 void App::applySettings() {
-  colors = paletteFor(store.settings.dark);
+  colors = paletteFor(store.settings.dark, store.settings.accent);
+  canvas.largeText = store.settings.largeText;
   platform.brightness(store.settings.brightness);
   platform.setTimeZone(store.settings.timeZone);
+  platform.smallPower(store.settings.smallScreen);
+  smallShown_.clear();
   redraw();
 }
 
@@ -119,6 +132,7 @@ void App::input(KeyEvent event) {
     // Any key wakes the idle screen, and does nothing else.
     asleep_ = false;
     platform.brightness(store.settings.brightness);
+    platform.smallPower(store.settings.smallScreen);
     pop();
     apply();
     render();
@@ -166,10 +180,12 @@ void App::loop() {
   if (!asleep_ && idle && now - lastKey_ > idle && sd.packCount() && stack_.back()->textMode() == TextMode::None) {
     asleep_ = true;
     platform.brightness(std::max(10, store.settings.brightness / 4));
+    platform.smallPower(false);
     push(makeIdle(*this));
     apply();
   }
   if (dirty_) render();
+  else if (now - smallCheckedAt_ >= 500) renderSmall();
 }
 
 void App::layOut() {
@@ -202,6 +218,83 @@ void App::render() {
     drawStrip(top, true);
     platform.present(canvas.data(), top, canvas.bandRows());
   }
+  renderSmall();
+}
+
+void App::renderSmall() {
+  const uint32_t now = platform.ticks();
+  smallCheckedAt_ = now;
+  if (asleep_ || !store.settings.smallScreen || stack_.empty()) return;
+  // The battery reading wanders: it is read now and then, not at every redraw.
+  if (battery_ < 0 || now - batteryAt_ >= 30000) battery_ = platform.battery(), batteryAt_ = now;
+  const Status status = stack_.back()->status();
+  const std::vector<Hint> hints = stack_.back()->hints();
+  std::string shown = status.title + '\n' + status.big + '\n' + status.line + '\n' +
+                      std::to_string(int(status.timeLeft * 240)) + ' ' + std::to_string(battery_) +
+                      (store.settings.dark ? "d" : "l") + std::to_string(store.settings.accent);
+  for (const auto& h : hints) shown += std::string(h.key) + h.label;
+  if (shown == smallShown_) return;
+  smallShown_ = shown;
+  const bool large = canvas.largeText;
+  canvas.largeText = false;
+  for (int top = 0; top < kSmallHeight; top += kBand) {
+    canvas.setBand(top);
+    drawSmallScreen(*this, status, hints, battery_);
+    platform.presentSmall(canvas.data(), top, std::min(kBand, kSmallHeight - top));
+  }
+  canvas.largeText = large;
+  canvas.unclip();
+}
+
+bool App::drawBigFlag(int index) {
+  uint8_t header[12], record[12];
+  if (index < 0 || !sd.read("big.bin", 0, header, sizeof(header)) || std::memcmp(header, "FHBG", 4)) return false;
+  auto word = [](const uint8_t* p) {
+    return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+  };
+  if (uint32_t(index) >= word(header + 8) || !sd.read("big.bin", 12 + uint32_t(index) * 12, record, sizeof(record)))
+    return false;
+  uint32_t at = word(record);
+  const uint32_t end = at + word(record + 4);
+  const int w = record[8] | record[9] << 8, h = record[10] | record[11] << 8;
+  if (w <= 0 || h <= 0 || w > kWidth || h > kHeight) return false;
+  const int left = (kWidth - w) / 2, top = (kHeight - h) / 2;
+  // The runs from the first pixel on, as far down as this strip reaches. Many of the source
+  // pictures end in a half-blended row, which shows as a thin line, so the row above it is
+  // drawn twice instead.
+  const int stop = std::min(h - 1, canvas.clipBottom() - top) * w;
+  uint8_t block[512];
+  uint32_t blockAt = 0, blockEnd = 0;
+  auto next = [&](uint8_t& out) {
+    if (at >= blockEnd) {
+      if (at >= end) return false;
+      blockAt = at;
+      blockEnd = std::min<uint32_t>(end, at + sizeof(block));
+      if (!sd.read("big.bin", blockAt, block, blockEnd - blockAt)) return false;
+    }
+    out = block[at++ - blockAt];
+    return true;
+  };
+  auto paint = [&](int from, int count, uint16_t color) {
+    if (color == kTransparent) return;
+    while (count > 0) {
+      const int x = from % w, n = std::min(count, w - x);
+      canvas.fill(left + x, top + from / w, n, from / w == h - 2 ? 2 : 1, color);
+      from += n, count -= n;
+    }
+  };
+  for (int p = 0; p < stop;) {
+    uint8_t token, high, low;
+    if (!next(token)) break;
+    const bool run = token < 128;
+    const int count = run ? token + 1 : token - 127;
+    for (int i = 0; i < (run ? 1 : count); i++) {
+      if (!next(high) || !next(low)) return true;
+      paint(p + i, run ? count : 1, uint16_t(high << 8 | low));
+    }
+    p += count;
+  }
+  return true;
 }
 
 void App::capture(const std::function<void(const uint16_t*, int, int)>& sink, bool fromBottom) {

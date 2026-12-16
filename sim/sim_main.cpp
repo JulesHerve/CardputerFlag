@@ -19,6 +19,8 @@ struct SimPlatform : Platform {
   uint32_t elapsed = 0;
   bool set = false;
   std::vector<uint16_t> screen = std::vector<uint16_t>(kWidth * kHeight);
+  std::vector<uint16_t> small = std::vector<uint16_t>(240 * 135);
+  bool smallOn = true;
   long reads = 0;
   long long bytes = 0;
 
@@ -66,6 +68,10 @@ struct SimPlatform : Platform {
   void present(const uint16_t* rows, int top, int count) override {
     std::copy(rows, rows + count * kWidth, screen.begin() + top * kWidth);
   }
+  void presentSmall(const uint16_t* rows, int top, int count) override {
+    for (int y = 0; y < count; y++) std::copy(rows + y * kWidth, rows + y * kWidth + 240, small.begin() + (top + y) * 240);
+  }
+  void smallPower(bool on) override { smallOn = on; }
   void beep(Beep) override {}
   void brightness(int) override {}
   int battery() override { return 87; }
@@ -73,10 +79,10 @@ struct SimPlatform : Platform {
   bool wifiSync(const std::string&, const std::string&) override { return false; }
   std::string wifiNetwork() override { return ""; }
 
-  void shot(const std::string& name) {
+  void shot(const std::string& name, bool little = false) {
     std::ofstream f(out + "/" + name + ".ppm", std::ios::binary);
-    f << "P6\n" << kWidth << " " << kHeight << "\n255\n";
-    for (uint16_t c : screen) {
+    f << "P6\n" << (little ? 240 : kWidth) << " " << (little ? 135 : kHeight) << "\n255\n";
+    for (uint16_t c : little ? small : screen) {
       char rgb[3] = {char((c >> 11) * 255 / 31), char(((c >> 5) & 63) * 255 / 63), char((c & 31) * 255 / 31)};
       f.write(rgb, 3);
     }
@@ -149,6 +155,9 @@ int main(int argc, char** argv) {
     } else if (command == "shot") {
       step(30);
       platform.shot(rest);
+    } else if (command == "small") {
+      step(600);
+      platform.shot(rest, true);
     } else if (command == "dump") {
       std::printf("--- %s ---\n%s\n", rest.c_str(), platform.load(rest).c_str());
     } else {

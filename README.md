@@ -9,6 +9,7 @@ with no phone, account or internet. C++ and PlatformIO.
 - **Learn** by category and pack, with flashcards, three quiz games and a 60-second sprint.
 - **Keep** your favourites in a grid under the top bar; type to search them.
 - **Search** any flag, place or pack by typing.
+- **Find** a place on a map from its flag's page.
 
 Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key in
 [docs/controls.pdf](docs/controls.pdf).
@@ -17,7 +18,7 @@ Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key
 
 - An M5Stack Cardputer ADV (ESP32-S3, 8 MB flash, no PSRAM).
 - An ILI9341 2.8" 240x320 SPI display module, and wires to the 14-pin header.
-- A FAT32 microSD card. The flags take about 73 MB.
+- A FAT32 microSD card. The flags take about 125 MB.
 - A computer with Python and PlatformIO (`pip install platformio`).
 
 ## Screen and wiring
@@ -25,8 +26,9 @@ Every feature is listed in [docs/features.pdf](docs/features.pdf), and every key
 The app is drawn for the display on its side (320x240). The keys that work on each screen are
 listed along the bottom (except on Favourites); "Key hints" in settings turns that bar off. Touch is not used.
 
-The Cardputer's own screen stays off. If the big one isn't connected, press `G0` to get a
-shrunken copy on the small one until the next restart.
+The Cardputer's own screen shows the battery, the keys that work, your score and streak during
+a quiz and a countdown bar in the 60-second sprint. It can be turned off in settings. If the big
+one isn't connected, press `G0` to get a shrunken copy on the small one until the next restart.
 
 | Display pin | Cardputer ADV (header pin) |
 | --- | --- |
@@ -70,16 +72,23 @@ the review dates.
 | `;` `.` / `,` `/` | up, down / left, right |
 | `ok` | select |
 | `` ` `` | back |
-| `0` | settings (from any tab): light or dark, sound on or off (off unless switched on), key hints, brightness, idle screen, clock, time zone |
+| `0` | settings (from any tab): light or dark, accent colour, normal or large text, sound (off unless switched on), key hints, brightness, small screen, idle screen, clock, time zone |
 | `/` | search (on Learn) |
 | `a`-`z` | search your flags (on Favourites) |
 | `G0` | turn the small screen's copy on or off |
+| `M` | where the place is, on a map (on a flag page): arrows move, `-` `=` zoom, `ok` shows the whole pack |
 | `F` `S` | favourite, save a picture as `/fh/share/<flag name>.bmp` (on a flag page) |
 | `R` | reset progress (on a pack) |
 | `1`-`4` | answer a quiz, or rate a flashcard |
 | `tab` | hint when typing |
 
 While a text box has the cursor, letters are text. Hold `fn` to use the arrows there.
+
+## Idle screen
+
+After a few minutes with no key pressed, a flag fills the screen with its name and a small clock
+(shown once a clock is set). Settings can change this to the flag beside a big clock, and choose
+how often a new flag comes up. It takes flags from your favourites when you have two or more.
 
 ## Developing
 
@@ -100,7 +109,8 @@ rules against it does: put a checkout next to this one, or point `FLAGAPP` at on
     python tools/test_export.py    check sd/fh against the app
     python test/run.py             the app's test cases and 108,000 comparisons with it
 
-The flag images are at most 104x70, so the biggest flags on screen are enlarged from that.
+The flag images on the app's screens are at most 104x70, so bigger ones are enlarged from that.
+The idle screen's full flag has its own larger pictures (`big.bin`).
 Every pack is open; building with `-DFH_UNLOCK_ALL=0` locks the paid ones.
 [SPEC.md](SPEC.md) is the original build brief.
 
